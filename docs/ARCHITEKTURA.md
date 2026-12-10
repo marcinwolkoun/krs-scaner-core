@@ -210,7 +210,7 @@ Każdy konektor = `fetch` (I/O, zwraca surowe bajty) + `map` (czysta funkcja: su
 | Źródło | Co daje | Automatyzacja |
 |---|---|---|
 | Podpisy XAdES pod e-sprawozdaniami | pełne imię i nazwisko członków zarządu, PESEL z certyfikatu kwalifikowanego / profilu zaufanego (tylko do HMAC) | tak, przy imporcie sprawozdań (`npm run persons:signers`) |
-| Strona szczegółów i odpis PDF w wyszukiwarce KRS | pełne dane zarządu, wspólników, prokurentów | **nie**: PDF chroni token anty-automatyzacyjny (i Incapsula); tylko pojedyncze dokumenty pobierane ręcznie |
+| Odpis PDF z wyszukiwarki KRS | pełne imiona i nazwiska zarządu, RN, prokurentów, wspólników i likwidatorów; PESEL obywateli polskich (tylko do HMAC); odpis pełny daje też historię | **nie**: PDF chroni token anty-automatyzacyjny (i Incapsula). Import ręcznie pobranych plików: `npm run persons:krs-pdf -- plik.pdf --load` (sprawdzone na prawdziwych odpisach: 9/9 osób Allegro scalonych z maskami API) |
 | CRBR | beneficjenci rzeczywiści z PESEL | **nie**: CAPTCHA, brak API; tylko ręcznie |
 | Rejestr.io API | pełne osoby i powiązania, 0,05 zł/zapytanie | technicznie tak, ale regulamin wymaga odrębnej zgody na publiczne katalogi i redystrybucję; bez umowy nie nadaje się dla publicznego portalu |
 

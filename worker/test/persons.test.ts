@@ -38,3 +38,30 @@ describe('podpisy e-sprawozdania', () => {
     expect(extractSigners('<a><b>1</b></a>')).toEqual([]);
   });
 });
+
+describe('odpis KRS w PDF (tekst z pdftotext)', async () => {
+  const { parseKrsPdfText } = await import('../src/persons/krs-pdf.js');
+  const fx = (n: string) => readFileSync(new URL(`./fixtures/krs-pdf/${n}`, import.meta.url), 'utf8');
+
+  it('odpis aktualny: zarząd, prokurenci, PESEL, pomija wspólnika-spółkę', () => {
+    const r = parseKrsPdfText(fx('odpis-aktualny-0000635012-dane-zmienione.txt'));
+    expect(r).toMatchObject({ krs: '0000635012', kind: 'aktualny', asOf: '2026-12-10' });
+    expect(r.persons).toHaveLength(9);
+    expect(r.persons[0]).toMatchObject({ role: 'board_president', functionTitle: 'PREZES ZARZĄDU', firstName: 'Anna', lastName: 'Zielińska', current: true });
+    expect(r.persons[0]!.pesel).toMatch(/^\d{11}$/);
+    expect(r.persons.filter((p) => p.role === 'proxy')).toHaveLength(7);
+    expect(r.persons.find((p) => p.lastName === 'Wróbel')!.pesel).toBeNull(); // cudzoziemiec bez PESEL
+    expect(r.persons.some((p) => p.role === 'shareholder')).toBe(false);
+  });
+
+  it('odpis pełny: historia wpisów i stan aktualny', () => {
+    const r = parseKrsPdfText(fx('odpis-pelny-0000240611-dane-zmienione.txt'));
+    expect(r.kind).toBe('pelny');
+    expect(r.persons).toHaveLength(13);
+    const board = r.persons.filter((p) => p.role === 'board_member');
+    expect(board.filter((p) => p.current)).toHaveLength(2);
+    expect(board[0]).toMatchObject({ entryFrom: 1, entryTo: 2, current: false });
+    const proxies = r.persons.filter((p) => p.role === 'proxy');
+    expect(proxies.map((p) => p.current)).toEqual([false, true]);
+  });
+});
