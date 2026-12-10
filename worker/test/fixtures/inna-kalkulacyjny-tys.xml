@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fikcyjne dane testowe; wariant kalkulacyjny, kwoty w tysiącach, z prefiksami przestrzeni nazw -->
+<ns1:JednostkaInna xmlns:ns1="http://www.mf.gov.pl/schematy/SF/DefinicjeTypySprawozdaniaFinansowe/2018/07/09/JednostkaInnaWTysiacach"
+  xmlns:ns3="http://www.mf.gov.pl/schematy/SF/DefinicjeTypySprawozdaniaFinansowe/2018/07/09/DefinicjeTypySprawozdaniaFinansowe/"
+  xmlns:ns2="http://www.mf.gov.pl/schematy/SF/DefinicjeTypySprawozdaniaFinansowe/2018/07/09/JednostkaInnaStruktury">
+  <ns1:Naglowek>
+    <ns3:OkresOd>2024-04-01</ns3:OkresOd><ns3:OkresDo>2025-03-31</ns3:OkresDo>
+    <ns2:KodSprawozdania kodSystemowy="SFJINT (1)" wersjaSchemy="1-2">SprFinJednostkaInnaWTysiacach</ns2:KodSprawozdania>
+  </ns1:Naglowek>
+  <ns1:WprowadzenieDoSprawozdaniaFinansowego><ns1:P_1><ns1:P_1D>5260250995</ns1:P_1D></ns1:P_1></ns1:WprowadzenieDoSprawozdaniaFinansowego>
+  <ns1:Bilans>
+    <ns2:Aktywa><ns3:KwotaA>5000</ns3:KwotaA><ns3:KwotaB>4000</ns3:KwotaB></ns2:Aktywa>
+    <ns2:Pasywa><ns3:KwotaA>5000</ns3:KwotaA><ns3:KwotaB>4000</ns3:KwotaB>
+      <ns2:Pasywa_A><ns3:KwotaA>-200</ns3:KwotaA><ns3:KwotaB>300</ns3:KwotaB></ns2:Pasywa_A>
+    </ns2:Pasywa>
+  </ns1:Bilans>
+  <ns1:RZiS>
+    <ns2:RZiSKalk>
+      <ns2:A><ns3:KwotaA>12000.5</ns3:KwotaA><ns3:KwotaB>11000</ns3:KwotaB></ns2:A>
+      <ns2:I><ns3:KwotaA>-300</ns3:KwotaA><ns3:KwotaB>200</ns3:KwotaB></ns2:I>
+      <ns2:O><ns3:KwotaA>-500</ns3:KwotaA><ns3:KwotaB>100</ns3:KwotaB></ns2:O>
+    </ns2:RZiSKalk>
+  </ns1:RZiS>
+</ns1:JednostkaInna>
