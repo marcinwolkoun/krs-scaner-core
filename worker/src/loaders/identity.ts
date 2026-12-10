@@ -38,8 +38,8 @@ export async function resolvePerson(sql: Sql, p: CanonicalPerson, scope?: string
       values (${p.firstName}, ${p.secondNames ?? null}, ${p.lastName}, ${key}, 0) returning id`;
     return { id: row!.id, confidence: 0 };
   }
-  if (p.pesel) {
-    const h = peselHmac(p.pesel);
+  if (p.pesel || p.peselHmac) {
+    const h = p.peselHmac ?? peselHmac(p.pesel!);
     const [hit] = await sql<{ id: string }[]>`select id from public.person where pesel_hmac = ${h}`;
     if (hit) return { id: hit.id, confidence: 1 };
     const [row] = await sql<{ id: string }[]>`

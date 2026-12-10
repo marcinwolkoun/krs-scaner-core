@@ -205,16 +205,17 @@ Każdy konektor = `fetch` (I/O, zwraca surowe bajty) + `map` (czysta funkcja: su
 
 **Ważne: API KRS anonimizuje osoby fizyczne** (np. `K*******`, PESEL `8**********`) w odpisie aktualnym i pełnym. Z tego źródła nie da się zbudować grafu osób łączącego spółki; pełne dane mają tylko osoby prawne (wspólnicy-spółki z numerem KRS). Worker zapisuje osoby zanonimizowane jako osobne rekordy w obrębie jednej spółki (`anonymized`, pewność 0) i nigdy ich nie scala między spółkami. Graf osobowy wymaga innego źródła (np. dokumenty e-KRS, CRBR dla beneficjentów) i decyzji prawnej (RODO). Graf spółka–spółka działa w pełni.
 
-**Dane osób z innych źródeł (decyzja Marcina 10.12.2026: zbieramy wszystko, o publikacji zdecyduje opinia prawna)**:
+**Dane osób z innych źródeł (decyzja Marcina 10.12.2026: zbieramy wszystko, o publikacji zdecyduje opinia prawna; własny system, bez Rejestr.io)**:
 
 | Źródło | Co daje | Automatyzacja |
 |---|---|---|
 | Podpisy XAdES pod e-sprawozdaniami | pełne imię i nazwisko członków zarządu, PESEL z certyfikatu kwalifikowanego / profilu zaufanego (tylko do HMAC) | tak, przy imporcie sprawozdań (`npm run persons:signers`) |
 | Odpis PDF z wyszukiwarki KRS | pełne imiona i nazwiska zarządu, RN, prokurentów, wspólników i likwidatorów; PESEL obywateli polskich (tylko do HMAC); odpis pełny daje też historię | **nie**: PDF chroni token anty-automatyzacyjny (i Incapsula). Import ręcznie pobranych plików: `npm run persons:krs-pdf -- plik.pdf --load` (sprawdzone na prawdziwych odpisach: 9/9 osób Allegro scalonych z maskami API) |
+| **Monitor Sądowy i Gospodarczy** (archiwum MS, wyszukiwarka-msig.ms.gov.pl) | wpisy KRS do ok. 29.11.2025 (Dz.U. 2025 poz. 1556): pełne imiona, nazwiska i PESEL wspólników, zarządu, RN, prokurentów, likwidatorów, z datą i numerem wpisu (powołania i wykreślenia) | **tak**: bezpłatne pliki PDF udostępnione do pobrania; `npm run msig -- sync <rok>` pobiera powoli (1 plik / 3 s), parsuje dział XV i zapisuje zdarzenia do `etl.msig_person_event` (PESEL tylko jako HMAC), `npm run msig -- reveal` dopasowuje do masek API KRS. Około 1500–2000 zdarzeń osób na numer, ok. 250 numerów rocznie |
 | CRBR | beneficjenci rzeczywiści z PESEL | **nie**: CAPTCHA, brak API; tylko ręcznie |
 | Rejestr.io API | pełne osoby i powiązania, 0,05 zł/zapytanie | technicznie tak, ale regulamin wymaga odrębnej zgody na publiczne katalogi i redystrybucję; bez umowy nie nadaje się dla publicznego portalu |
 
-Zabezpieczeń źródeł nie obchodzimy. Dopasowanie: `src/persons/reveal.ts` porównuje pełne dane z maską z API KRS w tej samej spółce (pierwsza litera, długość, pierwsza cyfra PESEL); jedno trafienie scala osobę i zapisuje alias w `etl.person_alias`, więc kolejna synchronizacja nie tworzy duplikatu. Każde źródło osoby trafia do `person_evidence`.
+Zabezpieczeń źródeł nie obchodzimy. Wyszukiwarki KRS na PRS nie automatyzujemy także z powodu nowelizacji Dz.U. 2025 poz. 1556 (kary za nieuprawniony dostęp do usług sieciowych KRS). Zmiany po 29.11.2025 nie trafiają już do MSiG: dla nich zostają podpisy ze sprawozdań, odpisy PDF i wniosek o ponowne wykorzystywanie. Dopasowanie: `src/persons/reveal.ts` porównuje pełne dane z maską z API KRS w tej samej spółce (pierwsza litera, długość, pierwsza cyfra PESEL); jedno trafienie scala osobę i zapisuje alias w `etl.person_alias`, więc kolejna synchronizacja nie tworzy duplikatu. Każde źródło osoby trafia do `person_evidence`.
 
 **Widoczność i usuwanie** (migracja `20261211000300_person_privacy.sql`): przełącznik `etl.app_setting.person_visibility` = `none | mock_only | all`, domyślnie `mock_only` (frontend widzi tylko fikcyjne osoby z seeda, do czasu opinii prawnej). RLS na `person` i `relationship` ukrywa osoby i ich krawędzie grafu. `etl.purge_person_data([osoba])` usuwa prawdziwe dane osób (całość albo jedną osobę, np. po sprzeciwie).
 

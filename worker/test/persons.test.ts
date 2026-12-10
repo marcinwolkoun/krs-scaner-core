@@ -65,3 +65,34 @@ describe('odpis KRS w PDF (tekst z pdftotext)', async () => {
     expect(proxies.map((p) => p.current)).toEqual([false, true]);
   });
 });
+
+describe('Monitor Sądowy i Gospodarczy: wpisy KRS', async () => {
+  const { parseMsigIssue } = await import('../src/persons/msig.js');
+  const raw = readFileSync(new URL('./fixtures/msig/numer-syntetyczny-raw.txt', import.meta.url), 'utf8');
+  const r = parseMsigIssue(raw);
+
+  it('czyta tylko właściwy dział XV, do "Cena brutto"', () => {
+    expect(r.entries).toBe(3);
+    expect(r.events.every((e) => ['0099900001', '0099900002'].includes(e.krs))).toBe(true);
+  });
+  it('wpis pierwszy: wspólnicy-osoby i zarząd, pomija wspólnika-spółkę i PRub. wkładów', () => {
+    const p5 = r.events.filter((e) => e.position === 5);
+    expect(p5.map((e) => `${e.op}:${e.role}:${e.lastName}`)).toEqual([
+      // domyślnie łączymy bez dywizu (zwykle to przeniesienie sylaby); wariant z dywizem w lastNameAlt
+      'add:shareholder:Zielińskanowak', 'add:board_president:Zielińskanowak', 'add:board_member:Kowalski',
+    ]);
+    expect(p5[0]).toMatchObject({ firstName: 'Anna', secondNames: 'Magdalena', pesel: '85020312345', entryNo: 1, entryDate: '2024-12-17' });
+    expect(p5[2]!.functionTitle).toBe('WICEPREZES ZARZĄDU');
+  });
+  it('przeniesienie nazwiska na dywizie daje dwa warianty', () => {
+    const e = r.events[0]!;
+    expect([e.lastName, e.lastNameAlt].sort()).toEqual(['Zielińska-Nowak', 'Zielińskanowak'].sort());
+  });
+  it('wpis kolejny: wykreślenie i wpis w zarządzie, prokurent bez PESEL', () => {
+    const p6 = r.events.filter((e) => e.position === 6);
+    expect(p6.map((e) => `${e.op}:${e.role}:${e.lastName}`)).toEqual([
+      'remove:board_president:Płatek', 'add:board_president:Wróbel', 'add:proxy:Smith',
+    ]);
+    expect(p6[2]).toMatchObject({ firstName: 'John', secondNames: 'Paul', pesel: null, functionTitle: 'PROKURA SAMOISTNA' });
+  });
+});

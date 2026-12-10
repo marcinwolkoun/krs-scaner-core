@@ -13,6 +13,7 @@ Node.js 22 + TypeScript. Pobiera dane z rejestrów, parsuje sprawozdania i zapis
 | Konektor KRS | `src/connectors/krs/` | odpis aktualny → podmiot, PKD, zarząd, RN, prokurenci, wspólnicy z % udziałów, likwidatorzy. **Sprawdzony na żywym API** (PKP SA, Allegro, Google Poland). Osoby fizyczne w API są zanonimizowane: zapisywane per spółka, bez scalania |
 | Konektor Biała Lista VAT | `src/connectors/vat-whitelist/` | status VAT, rachunki, `requestId` MF. **Sprawdzony na żywym API** |
 | Osoby z innych źródeł | `src/persons/` | podpisy XAdES ze sprawozdań (kwalifikowany, profil zaufany), odpisy KRS w PDF pobrane ręcznie (`pdftotext`), dopasowanie do masek API KRS, aliasy, `person_evidence`; widoczność i usuwanie danych osobowych w migracji `person_privacy` |
+| Monitor Sądowy i Gospodarczy | `src/connectors/msig/`, `src/persons/msig*.ts` | archiwum numerów MS, parser działu XV (wpisy KRS do 11.2025), zdarzenia osób z HMAC PESEL, ujawnianie osób z API KRS; PDF w `MSIG_CACHE_DIR` (zawierają PESEL: przechowywać prywatnie) |
 | Mapy strony (SEO) | `src/seo/` | `v_sitemap_entry` → indeks + pliki po 50 tys. adresów → bucket Storage `seo` (lub katalog lokalny) |
 | Loadery | `src/loaders/` | idempotentny upsert podmiotu, różnicowa synchronizacja powiązań (zamykanie krawędzi datą), deduplikacja osób, korekty sprawozdań, flagi ryzyka VAT |
 | Seed mock | `src/seed/generate.ts` → `supabase/seed.sql` | 24 spółki z 3 branż + 3 holdingi, 38 osób, 141 powiązań, 94 sprawozdania 2022–2025, KRZ, VAT, flagi ryzyka, agregaty PKD |
@@ -29,6 +30,7 @@ CONNECTOR_KRS_MODE=live npm run krs:fetch -- 0000012345 --load
 CONNECTOR_VAT_WHITELIST_MODE=live npm run vat:check -- 5252674798 --load
 npm run persons:signers -- sprawozdanie.xml --load 0000012345   # wymaga PERSON_ID_PEPPER
 npm run persons:krs-pdf -- Odpis_Aktualny_KRS_0000012345.pdf --load   # wymaga pdftotext i PERSON_ID_PEPPER
+npm run msig -- sync 2025 --max 5 && npm run msig -- reveal   # wymaga pdftotext i PERSON_ID_PEPPER
 npm run seo:sitemaps              # wymaga SITE_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (albo --out katalog)
 ```
 

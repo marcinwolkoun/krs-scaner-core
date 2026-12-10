@@ -84,3 +84,32 @@ describe.skipIf(!url)('dane osób (Postgres)', () => {
     expect(a).toBe(0);
   });
 });
+
+describe.skipIf(!url)('MSiG: zdarzenia osób i ujawnianie (Postgres)', () => {
+  const sql = url ? connect(url) : (null as never);
+  afterAll(async () => { await sql?.end(); });
+
+  it('zapisuje zdarzenia bez PESEL i scala osobę przez wariant nazwiska z dywizem', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parseMsigIssue } = await import('../src/persons/msig.js');
+    const { saveMsigIssue, revealFromMsig } = await import('../src/persons/msig-loader.js');
+    const raw = readFileSync(new URL('./fixtures/msig/numer-syntetyczny-raw.txt', import.meta.url), 'utf8');
+    const n = await saveMsigIssue(sql, { id: 1, number: '1/2025', date: '2025-01-02', sizeKb: 1 }, parseMsigIssue(raw));
+    expect(n).toBe(6);
+    const cols = await sql`select column_name from information_schema.columns where table_schema='etl' and table_name='msig_person_event'`;
+    expect(cols.map((c) => c.column_name)).not.toContain('pesel');
+
+    // spółka z seeda dostaje zanonimizowaną prezes "A*** Z********-N****" z API KRS
+    const [e] = await sql<[{ id: string }]>`select id from public.entity where krs = '0099900001'`;
+    const anon = await resolvePerson(sql, { firstName: 'A***', secondNames: 'M********', lastName: 'Z********-N****', peselMasked: '8**********', anonymized: true }, '0099900001');
+    await sql`insert into public.relationship (target_entity_id, holder_person_id, role, function_title, source, valid_from)
+              values (${e.id}, ${anon.id}, 'board_president', 'PREZES ZARZĄDU', 'krs', '2024-12-17')`;
+
+    const stats = await revealFromMsig(sql, { krs: '0099900001' });
+    expect(stats.merged).toBe(1);
+    const [p] = await sql<[{ last_name: string; has_hmac: boolean }]>`
+      select p.last_name, p.pesel_hmac is not null as has_hmac from public.relationship r join public.person p on p.id = r.holder_person_id
+      where r.target_entity_id = ${e.id} and r.source = 'krs' and r.role = 'board_president'`;
+    expect(p).toEqual({ last_name: 'Zielińska-Nowak', has_hmac: true });
+  });
+});

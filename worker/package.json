@@ -15,7 +15,8 @@
     "vat:check": "tsx src/cli/check-vat.ts",
     "seo:sitemaps": "tsx src/cli/sitemaps.ts",
     "persons:signers": "tsx src/cli/signers.ts",
-    "persons:krs-pdf": "tsx src/cli/krs-pdf.ts"
+    "persons:krs-pdf": "tsx src/cli/krs-pdf.ts",
+    "msig": "tsx src/cli/msig.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

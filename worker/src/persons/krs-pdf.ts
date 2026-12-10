@@ -134,8 +134,8 @@ export function parseKrsPdfText(raw: string): KrsPdfExtract {
   return { krs, kind: full ? 'pelny' : 'aktualny', asOf, persons };
 }
 
-/** Tekst z PDF przez `pdftotext -layout` (wymaga poppler-utils). */
-export async function pdfToText(path: string): Promise<string> {
-  const { stdout } = await promisify(execFile)('pdftotext', ['-layout', '-enc', 'UTF-8', path, '-'], { maxBuffer: 32 * 1024 * 1024 });
+/** Tekst z PDF przez `pdftotext` (wymaga poppler-utils); MSiG czytamy w trybie raw. */
+export async function pdfToText(path: string, mode: 'layout' | 'raw' = 'layout'): Promise<string> {
+  const { stdout } = await promisify(execFile)('pdftotext', [`-${mode}`, '-enc', 'UTF-8', path, '-'], { maxBuffer: 256 * 1024 * 1024 });
   return stdout;
 }

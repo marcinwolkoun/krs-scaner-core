@@ -13,11 +13,11 @@ import type { Sql } from '../loaders/db.js';
 import { resolvePerson } from '../loaders/identity.js';
 import { personMatchesMask, type FullPerson } from './mask.js';
 
-export type EvidenceKind = 'fs_signature' | 'krs_odpis_pdf' | 'licensed_api';
+export type EvidenceKind = 'fs_signature' | 'krs_odpis_pdf' | 'msig_entry' | 'licensed_api';
 
 export interface Evidence {
   kind: EvidenceKind;
-  source: 'rdf' | 'krs' | 'manual';
+  source: 'rdf' | 'krs' | 'manual' | 'msig';
   rawDocumentId?: string | null;
   observedOn?: string | null;
   /** bez PESEL; np. { role: 'board_member', signedAt: '...' } */
@@ -37,20 +37,31 @@ const peselMaskOf = (key: string) => {
   return /^\d\*+$/.test(last) ? last : null;
 };
 
-export async function revealPerson(sql: Sql, entityId: string, person: FullPerson, ev: Evidence): Promise<RevealResult> {
-  const full: CanonicalPerson = {
-    firstName: person.firstName, secondNames: person.secondNames ?? null, lastName: person.lastName, pesel: person.pesel ?? null,
-  };
+export interface RevealInput extends FullPerson {
+  /** drugi wariant nazwiska (np. przeniesienie wiersza w MSiG) */
+  lastNameAlt?: string | null;
+  peselHmac?: Buffer | null;
+}
+
+export async function revealPerson(sql: Sql, entityId: string, input: RevealInput, ev: Evidence): Promise<RevealResult> {
   return sql.begin(async (tx) => {
     const anon = await tx<AnonRow[]>`
       select distinct p.id, p.first_name, p.second_names, p.last_name, p.identity_key
       from public.person p
       join public.relationship r on r.holder_person_id = p.id
       where r.target_entity_id = ${entityId} and p.identity_key like 'anon|%'`;
-    const hits = anon.filter((a) => personMatchesMask(
-      { firstName: a.first_name, secondNames: a.second_names, lastName: a.last_name, peselMasked: peselMaskOf(a.identity_key) },
-      person,
-    ));
+    const masked = (a: AnonRow) => ({ firstName: a.first_name, secondNames: a.second_names, lastName: a.last_name, peselMasked: peselMaskOf(a.identity_key) });
+    let person: FullPerson = input;
+    let hits = anon.filter((a) => personMatchesMask(masked(a), person));
+    if (hits.length === 0 && input.lastNameAlt) {
+      const alt = { ...input, lastName: input.lastNameAlt };
+      const altHits = anon.filter((a) => personMatchesMask(masked(a), alt));
+      if (altHits.length) { person = alt; hits = altHits; }
+    }
+    const full: CanonicalPerson = {
+      firstName: person.firstName, secondNames: person.secondNames ?? null, lastName: person.lastName,
+      pesel: person.pesel ?? null, peselHmac: input.peselHmac ?? null,
+    };
 
     // te same dane osoby (np. drugi podpis) mogły już zostać ujawnione wcześniej
     if (hits.length > 1) {

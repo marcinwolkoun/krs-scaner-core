@@ -27,7 +27,11 @@ export function peselMatchesMask(mask: string | null | undefined, pesel: string 
 }
 
 export interface MaskedPerson { firstName: string; secondNames: string | null; lastName: string; peselMasked?: string | null }
-export interface FullPerson { firstName: string; secondNames?: string | null; lastName: string; pesel?: string | null }
+export interface FullPerson {
+  firstName: string; secondNames?: string | null; lastName: string; pesel?: string | null;
+  /** gdy znamy tylko HMAC PESEL (MSiG), pierwsza cyfra wystarcza do porównania z maską */
+  peselFirstDigit?: number | null;
+}
 
 /**
  * Zgodność osoby z maską. Drugie imię sprawdzamy tylko, gdy obie strony je mają
@@ -36,5 +40,7 @@ export interface FullPerson { firstName: string; secondNames?: string | null; la
 export function personMatchesMask(m: MaskedPerson, f: FullPerson): boolean {
   if (!matchesMask(m.firstName, f.firstName) || !matchesMask(m.lastName, f.lastName)) return false;
   if (m.secondNames && f.secondNames && !matchesMask(m.secondNames, f.secondNames)) return false;
-  return peselMatchesMask(m.peselMasked ?? null, f.pesel ?? null);
+  if (f.pesel) return peselMatchesMask(m.peselMasked ?? null, f.pesel);
+  if (f.peselFirstDigit != null && m.peselMasked && /^\d/.test(m.peselMasked)) return m.peselMasked[0] === String(f.peselFirstDigit);
+  return true;
 }
