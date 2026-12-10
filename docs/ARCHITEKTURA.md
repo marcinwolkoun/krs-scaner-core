@@ -205,6 +205,19 @@ Każdy konektor = `fetch` (I/O, zwraca surowe bajty) + `map` (czysta funkcja: su
 
 **Ważne: API KRS anonimizuje osoby fizyczne** (np. `K*******`, PESEL `8**********`) w odpisie aktualnym i pełnym. Z tego źródła nie da się zbudować grafu osób łączącego spółki; pełne dane mają tylko osoby prawne (wspólnicy-spółki z numerem KRS). Worker zapisuje osoby zanonimizowane jako osobne rekordy w obrębie jednej spółki (`anonymized`, pewność 0) i nigdy ich nie scala między spółkami. Graf osobowy wymaga innego źródła (np. dokumenty e-KRS, CRBR dla beneficjentów) i decyzji prawnej (RODO). Graf spółka–spółka działa w pełni.
 
+**Dane osób z innych źródeł (decyzja Marcina 10.12.2026: zbieramy wszystko, o publikacji zdecyduje opinia prawna)**:
+
+| Źródło | Co daje | Automatyzacja |
+|---|---|---|
+| Podpisy XAdES pod e-sprawozdaniami | pełne imię i nazwisko członków zarządu, PESEL z certyfikatu kwalifikowanego / profilu zaufanego (tylko do HMAC) | tak, przy imporcie sprawozdań (`npm run persons:signers`) |
+| Strona szczegółów i odpis PDF w wyszukiwarce KRS | pełne dane zarządu, wspólników, prokurentów | **nie**: PDF chroni token anty-automatyzacyjny (i Incapsula); tylko pojedyncze dokumenty pobierane ręcznie |
+| CRBR | beneficjenci rzeczywiści z PESEL | **nie**: CAPTCHA, brak API; tylko ręcznie |
+| Rejestr.io API | pełne osoby i powiązania, 0,05 zł/zapytanie | technicznie tak, ale regulamin wymaga odrębnej zgody na publiczne katalogi i redystrybucję; bez umowy nie nadaje się dla publicznego portalu |
+
+Zabezpieczeń źródeł nie obchodzimy. Dopasowanie: `src/persons/reveal.ts` porównuje pełne dane z maską z API KRS w tej samej spółce (pierwsza litera, długość, pierwsza cyfra PESEL); jedno trafienie scala osobę i zapisuje alias w `etl.person_alias`, więc kolejna synchronizacja nie tworzy duplikatu. Każde źródło osoby trafia do `person_evidence`.
+
+**Widoczność i usuwanie** (migracja `20261211000300_person_privacy.sql`): przełącznik `etl.app_setting.person_visibility` = `none | mock_only | all`, domyślnie `mock_only` (frontend widzi tylko fikcyjne osoby z seeda, do czasu opinii prawnej). RLS na `person` i `relationship` ukrywa osoby i ich krawędzie grafu. `etl.purge_person_data([osoba])` usuwa prawdziwe dane osób (całość albo jedną osobę, np. po sprzeciwie).
+
 Endpoint biuletynu zmian KRS i PKD 2025 w raportach BIR do sprawdzenia przy kolejnych konektorach.
 
 ### Przepływ (BullMQ)

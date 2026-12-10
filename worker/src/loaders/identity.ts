@@ -10,6 +10,11 @@ import type { Sql } from './db.js';
 const norm = (s: string | null | undefined) =>
   (s ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/ł/gi, 'l').toLowerCase().replace(/[^a-z0-9*]+/g, ' ').trim();
 
+/** Klucz osoby zanonimizowanej w obrębie spółki (scope = KRS lub id podmiotu). */
+export function anonKey(p: CanonicalPerson, scope: string): string {
+  return `anon|${scope}|${identityKey(p)}`;
+}
+
 export function identityKey(p: CanonicalPerson): string {
   return [norm(p.firstName), norm(p.secondNames), norm(p.lastName), norm(p.peselMasked)].join('|');
 }
@@ -22,8 +27,10 @@ export function peselHmac(pesel: string, pepper = process.env.PERSON_ID_PEPPER):
 /** Znajduje albo tworzy osobę. Zwraca id i pewność dopasowania. */
 export async function resolvePerson(sql: Sql, p: CanonicalPerson, scope?: string): Promise<{ id: string; confidence: number }> {
   // osoba zanonimizowana przez API KRS: osobny rekord w obrębie jednej spółki, bez łączenia z innymi
-  const key = p.anonymized ? `anon|${scope ?? ''}|${identityKey(p)}` : identityKey(p);
+  const key = p.anonymized ? anonKey(p, scope ?? '') : identityKey(p);
   if (p.anonymized) {
+    const [alias] = await sql<{ person_id: string }[]>`select person_id from etl.person_alias where alias_key = ${key}`;
+    if (alias) return { id: alias.person_id, confidence: 0.8 };
     const [hit] = await sql<{ id: string }[]>`select id from public.person where identity_key = ${key}`;
     if (hit) return { id: hit.id, confidence: 0 };
     const [row] = await sql<{ id: string }[]>`

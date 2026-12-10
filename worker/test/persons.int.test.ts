@@ -1,0 +1,86 @@
+/**
+ * Ujawnianie osób zanonimizowanych w API KRS i przełącznik widoczności danych osobowych.
+ * Wymaga DATABASE_URL (Postgres z migracjami i seedem).
+ */
+import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '../src/loaders/db.js';
+import { resolvePerson } from '../src/loaders/identity.js';
+import { revealPerson } from '../src/persons/reveal.js';
+
+const url = process.env.DATABASE_URL;
+process.env.PERSON_ID_PEPPER ??= 'test-pepper';
+
+describe.skipIf(!url)('dane osób (Postgres)', () => {
+  const sql = url ? connect(url) : (null as never);
+  afterAll(async () => { await sql?.end(); });
+
+  const masked = { firstName: 'J**', secondNames: null, lastName: 'K*******', peselMasked: '8**********', anonymized: true };
+  let entityId = '';
+  let anonId = '';
+
+  it('scala osobę zanonimizowaną z danymi z podpisu i zapamiętuje alias', async () => {
+    const [e] = await sql<[{ id: string }]>`select id from public.entity where krs = '0099900001'`;
+    entityId = e.id;
+    anonId = (await resolvePerson(sql, masked, '0099900001')).id;
+    await sql`insert into public.relationship (target_entity_id, holder_person_id, role, function_title, source, valid_from)
+              values (${entityId}, ${anonId}, 'board_member', 'CZŁONEK ZARZĄDU', 'krs', '2024-01-01')`;
+
+    // nie pasuje: inna długość nazwiska
+    const miss = await revealPerson(sql, entityId, { firstName: 'Jan', lastName: 'Kowal', pesel: '86010112345' },
+      { kind: 'fs_signature', source: 'rdf' });
+    expect(miss.action).toBe('unmatched');
+
+    const r = await revealPerson(sql, entityId, { firstName: 'Jan', lastName: 'Kowalski', pesel: '85020312345' },
+      { kind: 'fs_signature', source: 'rdf', observedOn: '2025-06-20' });
+    expect(r.action).toBe('merged');
+    const [rel] = await sql<[{ holder_person_id: string }]>`
+      select holder_person_id from public.relationship where target_entity_id = ${entityId} and function_title = 'CZŁONEK ZARZĄDU' and source = 'krs'`;
+    expect(rel.holder_person_id).toBe(r.personId);
+    const [p] = await sql<[{ first_name: string; last_name: string; pesel_hmac: Buffer | null }]>`
+      select first_name, last_name, pesel_hmac from public.person where id = ${r.personId}`;
+    expect([p.first_name, p.last_name]).toEqual(['Jan', 'Kowalski']);
+    expect(p.pesel_hmac).not.toBeNull();
+    const [{ n }] = await sql<[{ n: number }]>`select count(*)::int n from public.person where id = ${anonId}`;
+    expect(n).toBe(0);
+
+    // kolejna synchronizacja API KRS trafia w tę samą osobę
+    expect((await resolvePerson(sql, masked, '0099900001')).id).toBe(r.personId);
+    // ponowne ujawnienie tymi samymi danymi nie tworzy duplikatu
+    expect((await revealPerson(sql, entityId, { firstName: 'Jan', lastName: 'Kowalski', pesel: '85020312345' },
+      { kind: 'krs_odpis_pdf', source: 'manual' })).action).toBe('matched');
+    const [{ ev }] = await sql<[{ ev: number }]>`select count(*)::int ev from public.person_evidence where person_id = ${r.personId}`;
+    expect(ev).toBe(2);
+  });
+
+  const asAnon = <T>(fn: (tx: typeof sql) => Promise<T>) =>
+    sql.begin(async (tx) => { await tx`set local role anon`; return fn(tx as unknown as typeof sql); }) as Promise<T>;
+
+  it('domyślnie frontend widzi tylko fikcyjne osoby z seeda', async () => {
+    const seen = await asAnon((tx) => tx<{ data_origin: string }[]>`select distinct data_origin from public.person`);
+    expect(seen.map((s) => s.data_origin)).toEqual(['mock']);
+    const rels = await asAnon((tx) => tx<{ n: number }[]>`
+      select count(*)::int n from public.relationship where target_entity_id = ${entityId} and source = 'krs'`);
+    expect(rels[0]!.n).toBe(0);
+    await expect(asAnon((tx) => tx`select 1 from public.person_evidence`)).rejects.toThrow(/permission denied/);
+  });
+
+  it("po przełączeniu na 'all' widać prawdziwe osoby", async () => {
+    await sql`update etl.app_setting set value = 'all' where key = 'person_visibility'`;
+    const rels = await asAnon((tx) => tx<{ n: number }[]>`
+      select count(*)::int n from public.relationship where target_entity_id = ${entityId} and source = 'krs'`);
+    expect(rels[0]!.n).toBe(1);
+    await sql`update etl.app_setting set value = 'mock_only' where key = 'person_visibility'`;
+  });
+
+  it('purge usuwa prawdziwe osoby i ich powiązania, zostawia fikcyjne', async () => {
+    const [{ mock }] = await sql<[{ mock: number }]>`select count(*)::int mock from public.person where data_origin = 'mock'`;
+    const [{ res }] = await sql<[{ res: { persons: number } }]>`select etl.purge_person_data() as res`;
+    expect(res.persons).toBeGreaterThan(0);
+    const [{ left }] = await sql<[{ left: number }]>`select count(*)::int left from public.person where data_origin = 'registry'`;
+    expect(left).toBe(0);
+    const [{ m2 }] = await sql<[{ m2: number }]>`select count(*)::int m2 from public.person where data_origin = 'mock'`;
+    expect(m2).toBe(mock);
+    const [{ a }] = await sql<[{ a: number }]>`select count(*)::int a from etl.person_alias`;
+    expect(a).toBe(0);
+  });
+});
