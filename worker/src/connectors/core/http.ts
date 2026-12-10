@@ -3,7 +3,8 @@ export class HttpError extends Error {
   constructor(public status: number | 'network', message: string, public retryAfterMs?: number) { super(message); }
 }
 
-export const USER_AGENT = 'KRS-Scaner/0.1 (analityka rejestrów publicznych)';
+// tylko ASCII: polskie znaki w nagłówku powodują HTTP 400 w API KRS (sprawdzone 10.12.2026)
+export const USER_AGENT = process.env.HTTP_USER_AGENT ?? 'KRS-Scaner/0.1 (+public-registry-analytics)';
 
 export async function httpGet(url: string, opts: { timeoutMs?: number; accept?: string; signal?: AbortSignal } = {}): Promise<{ body: Uint8Array; contentType: string }> {
   const ctrl = AbortSignal.timeout(opts.timeoutMs ?? 20_000);

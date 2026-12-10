@@ -1,6 +1,6 @@
 /** Odpis aktualny KRS (JSON) -> KrsExtract. Mapper jest tolerancyjny na brakujące sekcje. */
 import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, LegalForm, RelationRole } from '../core/canonical.js';
-import { isValidNip, isValidRegon, normalizeKrs } from '../../lib/identifiers.js';
+import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
 type J = Record<string, any>;
@@ -32,12 +32,16 @@ function personOf(p: J): CanonicalPerson | null {
   const first = str(p?.imiona?.imie) ?? str(p?.imiona);
   if (!last || !first) return null;
   const pesel = str(p?.identyfikator?.pesel);
+  const second = str(p?.imiona?.imieDrugie);
+  const anonymized = /\*/.test(last + first);
+  const tc = (s: string) => (anonymized ? s : titleCase(s));
   return {
-    firstName: titleCase(first),
-    secondNames: str(p?.imiona?.imieDrugie) ? titleCase(str(p.imiona.imieDrugie)!) : null,
-    lastName: titleCase(last),
+    firstName: tc(first),
+    secondNames: second ? tc(second) : null,
+    lastName: tc(last),
     pesel: pesel && /^\d{11}$/.test(pesel) ? pesel : null,
     peselMasked: pesel && !/^\d{11}$/.test(pesel) ? pesel : null,
+    anonymized,
   };
 }
 
@@ -47,9 +51,10 @@ function holderOf(p: J): CanonicalRelationship['holder'] | null {
   if (person) return { person };
   const name = str(p?.nazwa);
   if (!name) return null;
-  const krs = str(p?.identyfikator?.krs) ?? str(p?.krs);
-  const regon = str(p?.identyfikator?.regon);
-  return { entity: { name, krs: krs ? normalizeKrs(krs) : null, regon: regon && isValidRegon(regon) ? regon : null } };
+  // API: "krs": { "krs": "0000303299" }; "0000000000" oznacza brak numeru (np. podmiot zagraniczny)
+  const krsRaw = str(p?.krs?.krs) ?? str(p?.krs) ?? str(p?.identyfikator?.krs);
+  const krs = krsRaw && !/^0+$/.test(krsRaw) ? normalizeKrs(krsRaw) : null;
+  return { entity: { name, krs, regon: normalizeRegon(str(p?.identyfikator?.regon)) } };
 }
 
 function boardRole(fn: string | null): RelationRole {
@@ -68,14 +73,15 @@ export function mapOdpis(json: J): KrsExtract {
 
   const dp = d1.danePodmiotu ?? {};
   const nip = str(dp?.identyfikatory?.nip);
-  const regon = str(dp?.identyfikatory?.regon);
+  const regon = normalizeRegon(str(dp?.identyfikatory?.regon));
   const krs = normalizeKrs(str(head.numerKRS) ?? '');
   const name = str(dp.nazwa);
   if (!name) throw new Error('Odpis KRS bez nazwy podmiotu');
   if (nip && !isValidNip(nip)) warnings.push(`Niepoprawny NIP w odpisie: ${nip}`);
+  if (JSON.stringify(d2).includes('*')) warnings.push('Dane osób fizycznych zanonimizowane w API KRS (nie da się ich powiązać między spółkami)');
 
   const capital = parsePlAmount(d1?.kapital?.wysokoscKapitaluZakladowego?.wartosc ?? null);
-  const capitalPaid = parsePlAmount(d1?.kapital?.wartoscCzesciKapitaluWplaconego?.wartosc ?? null);
+  const capitalPaid = parsePlAmount(d1?.kapital?.czescKapitaluWplaconegoPokrytego?.wartosc ?? d1?.kapital?.wartoscCzesciKapitaluWplaconego?.wartosc ?? null);
 
   // status: likwidacja / upadłość / restrukturyzacja z działu 6, wykreślenie z nagłówka
   let status: EntityStatus = 'active';
@@ -115,7 +121,9 @@ export function mapOdpis(json: J): KrsExtract {
   }
   for (const w of arr(d1.jedynyAkcjonariusz)) {
     const holder = holderOf(w);
-    if (holder) rel.push({ holder, role: 'shareholder', ownershipPct: 100, isSoleShareholder: true });
+    // "jedyny akcjonariusz" bywa wpisany z czyPosiadaCaloscAkcji = false – wtedy nie zakładamy 100%
+    const all = w.czyPosiadaCaloscAkcji === true;
+    if (holder) rel.push({ holder, role: 'shareholder', ownershipPct: all ? 100 : null, isSoleShareholder: all });
   }
   for (const w of arr(d1.wspolnicy)) {
     const holder = holderOf(w);
@@ -150,7 +158,7 @@ export function mapOdpis(json: J): KrsExtract {
 
   return {
     entity: {
-      krs, nip: nip && isValidNip(nip) ? nip : null, regon: regon && isValidRegon(regon) ? regon : null,
+      krs, nip: nip && isValidNip(nip) ? nip : null, regon,
       registry: str(head.rejestr) === 'RejS' ? 'krs_s' : 'krs_p',
       country: 'PL', name, legalForm: legalFormOf(str(dp.formaPrawna)), status,
       registeredAt: toIsoDate(str(head.dataRejestracjiWKRS)),

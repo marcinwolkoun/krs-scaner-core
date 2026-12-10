@@ -35,6 +35,8 @@ export interface CanonicalPerson {
   firstName: string; secondNames?: string | null; lastName: string;
   /** pełny PESEL trafia tylko do HMAC w loaderze i nigdy nie jest zapisywany */
   pesel?: string | null; peselMasked?: string | null; citizenship?: string | null;
+  /** API KRS maskuje dane osób fizycznych (np. 'K*******'); takich osób nie da się dopasować między spółkami */
+  anonymized?: boolean;
 }
 
 export type HolderRef =

@@ -1,0 +1,466 @@
+{
+  "odpis": {
+    "rodzaj": "Aktualny",
+    "naglowekA": {
+      "rejestr": "RejP",
+      "numerKRS": "0000240611",
+      "dataCzasOdpisu": "10.12.2026 19:54:49",
+      "stanZDnia": "30.11.2026",
+      "dataRejestracjiWKRS": "06.09.2005",
+      "numerOstatniegoWpisu": 60,
+      "dataOstatniegoWpisu": "25.06.2026",
+      "sygnaturaAktSprawyDotyczacejOstatniegoWpisu": "RDF/841088/26/892",
+      "oznaczenieSaduDokonujacegoOstatniegoWpisu": "SYSTEM",
+      "stanPozycji": 1
+    },
+    "dane": {
+      "dzial1": {
+        "danePodmiotu": {
+          "formaPrawna": "SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          "identyfikatory": {
+            "regon": "14018284000000",
+            "nip": "5252344078"
+          },
+          "nazwa": "GOOGLE POLAND SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          "daneOWczesniejszejRejestracji": {},
+          "czyProwadziDzialalnoscZInnymiPodmiotami": false,
+          "czyPosiadaStatusOPP": false
+        },
+        "siedzibaIAdres": {
+          "siedziba": {
+            "kraj": "POLSKA",
+            "wojewodztwo": "MAZOWIECKIE",
+            "powiat": "WARSZAWA",
+            "gmina": "WARSZAWA",
+            "miejscowosc": "WARSZAWA"
+          },
+          "adres": {
+            "ulica": "RONDO IGNACEGO DASZYŃSKIEGO",
+            "nrDomu": "2C",
+            "miejscowosc": "WARSZAWA",
+            "kodPocztowy": "00-843",
+            "poczta": "WARSZAWA",
+            "kraj": "POLSKA"
+          },
+          "adresDoDoreczenElektronicznychWpisanyDoBAE": "AE:PL-17079-38199-SBJGR-20"
+        },
+        "umowaStatut": {
+          "informacjaOZawarciuZmianieUmowyStatutu": [
+            {
+              "zawarcieZmianaUmowyStatutu": "AKT NOTARIALNY Z DNIA 05.07.2005R. SPORZĄDZONY PRZEZ NOTARIUSZA EWĘ POLZ, NOTARIUSZA W WARSZAWIE, Z KANCELARII NOTARIALNEJ PRZY UL.ŚW.BARBARY 1, 00-686 WARSZAWA (REPERTORIUM A NR 548/2005)."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "AKT NOTARIALNY Z DNIA 02.01.2008R., REPERTORIUM A NR 3/2008, NOTARIUSZ MAREK WATRAKIEWICZ, KANCELARIA NOTARIALNA W WARSZAWIE, UL.LINDLEYA 14A LOK.7, 02-013 WARSZAWA\nZMIENIONO: ARTYKUŁ 2 (DOTYCHCZASOWĄ TREŚĆ OZNACZONO JAKO USTĘP 2.1);\nDODANO: ARTYKUŁ 2 USTĘP 2.2;\nPRZYJĘTO TEKST JEDNOLITY UMOWY SPÓŁKI"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "19.11.2015 R., REP. A 12858/2015, BARTOSZ ŁUSZCZAK, NOTARIUSZ W WARSZAWIE, KANCELARIA NOTARIALNA PRZY UL. BOYA-ŻELEŃSKIEGO 6 LOK. 26\nZMIENIONO §10.2 UMOWY SPÓŁKI"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "04.03.2022 R., REP. A NR 4348/2022, NOTARIUSZ BARTOSZ ŁUSZCZAK, KANCELARIA NOTARIALNA W WARSZAWIE PRZY UL. BOYA-ŻELEŃSKIEGO 6 LOK. 26; ZMIENIONO ART. 3 UST. 3.1, ART. 4 UMOWY SPÓŁKI, W ART. 14 UCHYLONO USTĘPY 2, 3 I 4."
+            }
+          ]
+        },
+        "pozostaleInformacje": {
+          "czasNaJakiUtworzonyZostalPodmiot": "NIEOZNACZONY",
+          "informacjaOLiczbieUdzialow": "WIĘKSZĄ LICZBĘ UDZIAŁÓW"
+        },
+        "wspolnicySpzoo": [
+          {
+            "nazwa": "GOOGLE INTERNATIONAL LLC",
+            "identyfikator": {},
+            "krs": {
+              "krs": "0000000000"
+            },
+            "posiadaneUdzialy": "18 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 720.000,00 ZŁ",
+            "czyPosiadaCaloscUdzialow": false
+          },
+          {
+            "nazwa": "GOOGLE LLC",
+            "identyfikator": {},
+            "krs": {
+              "krs": "0000000000"
+            },
+            "posiadaneUdzialy": "2 UDZIAŁY O ŁĄCZNEJ WARTOŚCI 80.000,00 ZŁ",
+            "czyPosiadaCaloscUdzialow": false
+          }
+        ],
+        "kapital": {
+          "wysokoscKapitaluZakladowego": {
+            "wartosc": "800000,00",
+            "waluta": "PLN"
+          },
+          "wniesioneAporty": {}
+        }
+      },
+      "dzial2": {
+        "reprezentacja": {
+          "nazwaOrganu": "ZARZĄD",
+          "sposobReprezentacji": "KAŻDY CZŁONEK ZARZĄDU SAMODZIELNIE",
+          "sklad": [
+            {
+              "nazwisko": {
+                "nazwiskoICzlon": "M******"
+              },
+              "imiona": {
+                "imie": "P***",
+                "imieDrugie": "T******"
+              },
+              "identyfikator": {
+                "pesel": "7**********"
+              },
+              "funkcjaWOrganie": "CZŁONEK ZARZĄDU",
+              "czyZawieszona": false
+            },
+            {
+              "nazwisko": {
+                "nazwiskoICzlon": "K*********"
+              },
+              "imiona": {
+                "imie": "S*****",
+                "imieDrugie": "I*****"
+              },
+              "identyfikator": {
+                "pesel": "7**********"
+              },
+              "funkcjaWOrganie": "CZŁONEK ZARZĄDU",
+              "czyZawieszona": false
+            }
+          ]
+        },
+        "prokurenci": [
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "K*********"
+            },
+            "imiona": {
+              "imie": "M********",
+              "imieDrugie": "J*****"
+            },
+            "identyfikator": {
+              "pesel": "7**********"
+            },
+            "rodzajProkury": "PROKURA SAMOISTNA"
+          }
+        ]
+      },
+      "dzial3": {
+        "przedmiotDzialalnosci": {
+          "przedmiotPrzewazajacejDzialalnosci": [
+            {
+              "opis": "POŚREDNICTWO W SPRZEDAŻY MIEJSCA NA CELE REKLAMOWE W MEDIACH ELEKTRONICZNYCH (INTERNET)",
+              "kodDzial": "73",
+              "kodKlasa": "12",
+              "kodPodklasa": "C"
+            }
+          ],
+          "przedmiotPozostalejDzialalnosci": [
+            {
+              "opis": "DZIAŁALNOŚĆ REKLAMOWA POLEGAJĄCA NA POZYSKIWANIU POTENCJALNYCH NABYWCÓW REKLAM INTERNETOWYCH I MARKETINGU REKLAM INTERNETOWYCH, A TAKŻE POZYSKIWANIU POTENCJALNYCH NABYWCÓW INNYCH PRODUKTÓW I USŁUG I ZWIĄZANY Z TYM MARKETING, WŁĄCZAJĄC W TO ZAWIERANIE WSZELKICH TRANSAKCJI O CHARAKTERZE HANDLOWYM, PRZEMYSŁOWYM I FINANSOWYM ORAZ TRANSAKCJI DOTYCZĄCYCH NIERUCHOMOŚCI I MAJĄTKU OSOBISTEGO, KTÓRE TO TRANSAKCJE MOGĄ BYĆ BEZPOŚREDNIO LUB POŚREDNIE ZWIĄZANE Z POWYŻSZYM CELEM LUB SŁUŻYĆ JEGO REALIZACJI",
+              "kodDzial": "74",
+              "kodKlasa": "40",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ BADAWCZO-ROZWOJOWA",
+              "kodDzial": "73"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ W ZAKRESIE OPROGRAMOWANIA, POZOSTAŁA",
+              "kodDzial": "72",
+              "kodKlasa": "22",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "PRZETWARZANIE DANYCH",
+              "kodDzial": "72",
+              "kodKlasa": "30",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z BAZAMI DANYCH",
+              "kodDzial": "72",
+              "kodKlasa": "40",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z INFORMATYKĄ, POZOSTAŁA",
+              "kodDzial": "72",
+              "kodKlasa": "60",
+              "kodPodklasa": "Z"
+            }
+          ]
+        },
+        "wzmiankiOZlozonychDokumentach": {
+          "wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego": [
+            {
+              "dataZlozenia": "28.12.2007",
+              "zaOkresOdDo": "01.07.2005 - 31.12.2006"
+            },
+            {
+              "dataZlozenia": "17.09.2009",
+              "zaOkresOdDo": "01.01.2007  - 31.12.2007"
+            },
+            {
+              "dataZlozenia": "12.11.2009",
+              "zaOkresOdDo": "01.01.2008 - 31.12.2008"
+            },
+            {
+              "dataZlozenia": "13.07.2010",
+              "zaOkresOdDo": "01.01.2009-31.12.2009"
+            },
+            {
+              "dataZlozenia": "06.05.2011",
+              "zaOkresOdDo": "01.01.2010 - 31.12.2010"
+            },
+            {
+              "dataZlozenia": "25.04.2012",
+              "zaOkresOdDo": "01.01.2011 - 31.12.2011"
+            },
+            {
+              "dataZlozenia": "20.06.2013",
+              "zaOkresOdDo": "01.01.2012 - 31.12.2012"
+            },
+            {
+              "dataZlozenia": "19.05.2014",
+              "zaOkresOdDo": "OD 01.01.2013 DO 31.12.2013"
+            },
+            {
+              "dataZlozenia": "07.05.2015",
+              "zaOkresOdDo": "OD 01.01.2014 DO 31.12.2014"
+            },
+            {
+              "dataZlozenia": "13.07.2016",
+              "zaOkresOdDo": "OD 01.01.2015 DO 31.12.2015"
+            },
+            {
+              "dataZlozenia": "22.06.2017",
+              "zaOkresOdDo": "OD 01.01.2016 DO 31.12.2016"
+            },
+            {
+              "dataZlozenia": "16.07.2018",
+              "zaOkresOdDo": "OD 01.01.2017 DO 31.12.2017"
+            },
+            {
+              "dataZlozenia": "27.06.2019",
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "dataZlozenia": "22.07.2020",
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "dataZlozenia": "04.08.2021",
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "dataZlozenia": "09.08.2022",
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "dataZlozenia": "27.06.2023",
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "dataZlozenia": "02.07.2024",
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "dataZlozenia": "26.06.2025",
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "dataZlozenia": "25.06.2026",
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuOpiniiBieglegoRewidentaSprawozdaniaZBadania": [
+            {
+              "zaOkresOdDo": "01.01.2008 - 31.12.2008"
+            },
+            {
+              "zaOkresOdDo": "01.01.2009-31.12.2009"
+            },
+            {
+              "zaOkresOdDo": "01.01.2010 - 31.12.2010"
+            },
+            {
+              "zaOkresOdDo": "01.01.2011 - 31.12.2011"
+            },
+            {
+              "zaOkresOdDo": "01.01.2012 - 31.12.2012"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2013 DO 31.12.2013"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2014 DO 31.12.2014"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2015 DO 31.12.2015"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2016 DO 31.12.2016"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2017 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuUchwalyPostanowieniaOZatwierdzeniuRocznegoSprawozdaniaFinansowego": [
+            {
+              "zaOkresOdDo": "01.07.2005 - 31.12.2006"
+            },
+            {
+              "zaOkresOdDo": "01.01.2007  - 31.12.2007"
+            },
+            {
+              "zaOkresOdDo": "01.01.2008 - 31.12.2008"
+            },
+            {
+              "zaOkresOdDo": "01.01.2009-31.12.2009"
+            },
+            {
+              "zaOkresOdDo": "01.01.2010 - 31.12.2010"
+            },
+            {
+              "zaOkresOdDo": "01.01.2011 - 31.12.2011"
+            },
+            {
+              "zaOkresOdDo": "01.01.2012 - 31.12.2012"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2013 DO 31.12.2013"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2014 DO 31.12.2014"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2015 DO 31.12.2015"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2016 DO 31.12.2016"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2017 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuSprawozdaniaZDzialalnosci": [
+            {
+              "zaOkresOdDo": "01.07.2005 - 31.12.2006"
+            },
+            {
+              "zaOkresOdDo": "01.01.2007  - 31.12.2007"
+            },
+            {
+              "zaOkresOdDo": "01.01.2008 - 31.12.2008"
+            },
+            {
+              "zaOkresOdDo": "01.01.2009-31.12.2009"
+            },
+            {
+              "zaOkresOdDo": "01.01.2010 - 31.12.2010"
+            },
+            {
+              "zaOkresOdDo": "01.01.2011 - 31.12.2011"
+            },
+            {
+              "zaOkresOdDo": "01.01.2012 - 31.12.2012"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2013 DO 31.12.2013"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2014 DO 31.12.2014"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2015 DO 31.12.2015"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2016 DO 31.12.2016"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2017 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ]
+        },
+        "informacjaODniuKonczacymRokObrotowy": {
+          "dzienKonczacyPierwszyRokObrotowy": "31.12.2006"
+        }
+      },
+      "dzial4": {},
+      "dzial5": {},
+      "dzial6": {}
+    }
+  }
+}

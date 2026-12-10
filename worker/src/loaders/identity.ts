@@ -20,8 +20,17 @@ export function peselHmac(pesel: string, pepper = process.env.PERSON_ID_PEPPER):
 }
 
 /** Znajduje albo tworzy osobę. Zwraca id i pewność dopasowania. */
-export async function resolvePerson(sql: Sql, p: CanonicalPerson): Promise<{ id: string; confidence: number }> {
-  const key = identityKey(p);
+export async function resolvePerson(sql: Sql, p: CanonicalPerson, scope?: string): Promise<{ id: string; confidence: number }> {
+  // osoba zanonimizowana przez API KRS: osobny rekord w obrębie jednej spółki, bez łączenia z innymi
+  const key = p.anonymized ? `anon|${scope ?? ''}|${identityKey(p)}` : identityKey(p);
+  if (p.anonymized) {
+    const [hit] = await sql<{ id: string }[]>`select id from public.person where identity_key = ${key}`;
+    if (hit) return { id: hit.id, confidence: 0 };
+    const [row] = await sql<{ id: string }[]>`
+      insert into public.person (first_name, second_names, last_name, identity_key, identity_confidence)
+      values (${p.firstName}, ${p.secondNames ?? null}, ${p.lastName}, ${key}, 0) returning id`;
+    return { id: row!.id, confidence: 0 };
+  }
   if (p.pesel) {
     const h = peselHmac(p.pesel);
     const [hit] = await sql<{ id: string }[]>`select id from public.person where pesel_hmac = ${h}`;

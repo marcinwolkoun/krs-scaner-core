@@ -19,7 +19,7 @@
         "kapital": { "wysokoscKapitaluZakladowego": { "wartosc": "50.000,00", "waluta": "PLN" } },
         "wspolnicySpzoo": [
           { "nazwisko": { "nazwiskoICzlon": "NOWAK" }, "imiona": { "imie": "ANNA", "imieDrugie": "MARIA" }, "identyfikator": { "pesel": "8*********2" }, "posiadaneUdzialy": "600 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 30.000,00 ZŁ", "czyPosiadaCaloscUdzialow": false },
-          { "nazwa": "BETA HOLDING SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ", "identyfikator": { "regon": "999900023", "krs": "0099990002" }, "posiadaneUdzialy": "400 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 20.000,00 ZŁ", "czyPosiadaCaloscUdzialow": false }
+          { "nazwa": "BETA HOLDING SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ", "identyfikator": { "regon": "999900023" }, "krs": { "krs": "0099990002" }, "posiadaneUdzialy": "400 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 20.000,00 ZŁ", "czyPosiadaCaloscUdzialow": false }
         ]
       },
       "dzial2": {

@@ -11,7 +11,9 @@
     "test": "vitest run",
     "seed:generate": "tsx src/seed/generate.ts ../supabase/seed.sql",
     "krs:fetch": "tsx src/cli/fetch-krs.ts",
-    "fs:parse": "tsx src/cli/parse-fs.ts"
+    "fs:parse": "tsx src/cli/parse-fs.ts",
+    "vat:check": "tsx src/cli/check-vat.ts",
+    "seo:sitemaps": "tsx src/cli/sitemaps.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

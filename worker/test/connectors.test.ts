@@ -31,7 +31,7 @@ describe('mapper odpisu KRS', () => {
     const sh = x.relationships.filter((r) => r.role === 'shareholder');
     expect(sh).toHaveLength(2);
     expect(sh[0]).toMatchObject({ ownershipPct: 60, sharesCount: 600, sharesValue: 30000 });
-    expect(sh[0]!.holder).toEqual({ person: { firstName: 'Anna', secondNames: 'Maria', lastName: 'Nowak', pesel: null, peselMasked: '8*********2' } });
+    expect(sh[0]!.holder).toEqual({ person: { firstName: 'Anna', secondNames: 'Maria', lastName: 'Nowak', pesel: null, peselMasked: '8*********2', anonymized: false } });
     expect(sh[1]).toMatchObject({ ownershipPct: 40, holder: { entity: { krs: '0099990002', regon: '999900023' } } });
   });
   it('rozróżnia prezesa, wiceprezesa, RN i prokurenta', () => {
@@ -39,6 +39,52 @@ describe('mapper odpisu KRS', () => {
     expect(roles).toEqual(expect.arrayContaining(['board_president:Nowak', 'board_member:Kowalski-Wiśniewski', 'supervisory_board:Zielińska', 'proxy:Lewandowski']));
     expect(x.representation?.bodyName).toBe('ZARZĄD');
     expect(x.lastEntry).toMatchObject({ no: 14, date: '2026-06-21' });
+  });
+});
+
+describe('mapper odpisu KRS – prawdziwe odpowiedzi API (nagrane 10.12.2026)', () => {
+  const real = (krs: string) => mapOdpis(JSON.parse(fx(`real/krs-${krs}-aktualny.json`)));
+
+  it('spółka akcyjna z jedynym akcjonariuszem (Skarb Państwa) i RN', () => {
+    const x = real('0000019193');
+    expect(x.entity).toMatchObject({ krs: '0000019193', nip: '5250000251', regon: '000126801', legalForm: 'sa', registeredAt: '2001-06-11', shareCapital: 10150715600, shareCapitalPaid: 10150715600 });
+    expect(x.entity.address).toMatchObject({ voivodeship: 'mazowieckie', terytVoiv: '14', postalCode: '02-305' });
+    expect(x.entity.pkd?.find((p) => p.isPrimary)?.code).toBe('70.10.Z');
+    const sh = x.relationships.filter((r) => r.role === 'shareholder');
+    expect(sh).toHaveLength(1);
+    expect(sh[0]).toMatchObject({ holder: { entity: { name: 'SKARB PAŃSTWA', krs: null } }, ownershipPct: null });
+    expect(x.relationships.some((r) => r.role === 'supervisory_board')).toBe(true);
+    expect(x.lastEntry).toMatchObject({ no: 216, date: '2026-10-08' });
+  });
+
+  it('sp. z o.o. z jednym wspólnikiem zagranicznym: 100% i kwoty z kropkami tysięcy', () => {
+    const x = real('0000635012');
+    expect(x.entity).toMatchObject({ legalForm: 'sp_zoo', regon: '365331553', shareCapital: 40_000_000 });
+    const sh = x.relationships.filter((r) => r.role === 'shareholder');
+    expect(sh).toEqual([expect.objectContaining({ holder: { entity: { name: 'ALLEGRO.EU SA', krs: null, regon: null } }, sharesCount: 800_000, sharesValue: 40_000_000, ownershipPct: 100, isSoleShareholder: true })]);
+  });
+
+  it('dwóch wspólników: udziały procentowe z wartości udziałów', () => {
+    const x = real('0000240611');
+    const pct = x.relationships.filter((r) => r.role === 'shareholder').map((r) => r.ownershipPct);
+    expect(pct).toEqual([90, 10]);
+  });
+
+  it('osoby fizyczne są zanonimizowane przez API – oznaczamy je i ostrzegamy', () => {
+    const x = real('0000635012');
+    const people = x.relationships.filter((r) => 'person' in r.holder);
+    expect(people.length).toBeGreaterThan(0);
+    expect(people.every((r) => 'person' in r.holder && r.holder.person.anonymized)).toBe(true);
+    expect(x.warnings.join(' ')).toMatch(/zanonimizowane/);
+  });
+});
+
+describe('Biała Lista – prawdziwa odpowiedź API (nagrana 10.12.2026)', () => {
+  it('mapuje status, requestId i rachunki', () => {
+    const body = new TextEncoder().encode(fx('real/vat-5260250995-2026-12-10.json'));
+    const m = vatWhitelistConnector.map({ source: 'vat_whitelist', kind: 'vat_search', externalId: '5260250995:2026-12-10', contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false });
+    expect(m).toMatchObject({ status: 'active', krs: '0000010681', regon: '012100784', registrationDate: '1996-01-01', hasVirtualAccounts: true, mfRequestId: 'hoKX2-99g244i' });
+    expect(m.accounts.length).toBe(156);
   });
 });
 

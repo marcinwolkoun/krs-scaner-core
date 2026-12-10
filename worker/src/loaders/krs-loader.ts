@@ -106,7 +106,7 @@ export async function loadKrsExtract(sql: Sql, x: KrsExtract, opts: { source?: '
     let added = 0;
 
     for (const r of x.relationships) {
-      const holder = await holderIds(t, r);
+      const holder = await holderIds(t, r, x.entity.krs ?? entityId);
       if (!holder) continue;
       const key = `${r.role}|${holder.personId ?? 'e:' + holder.entityId}`;
       if (seen.has(key)) continue;
@@ -140,7 +140,7 @@ export async function loadKrsExtract(sql: Sql, x: KrsExtract, opts: { source?: '
   });
 }
 
-async function holderIds(sql: Sql, r: CanonicalRelationship): Promise<{ personId: string | null; entityId: string | null } | null> {
-  if ('person' in r.holder) return { personId: (await resolvePerson(sql, r.holder.person)).id, entityId: null };
+async function holderIds(sql: Sql, r: CanonicalRelationship, scope: string): Promise<{ personId: string | null; entityId: string | null } | null> {
+  if ('person' in r.holder) return { personId: (await resolvePerson(sql, r.holder.person, scope)).id, entityId: null };
   return { personId: null, entityId: await resolveHolderEntity(sql, r.holder.entity) };
 }

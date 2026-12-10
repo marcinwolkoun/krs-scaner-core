@@ -26,8 +26,10 @@ export function toIsoDate(s: string | null | undefined): string | null {
 export function parsePlAmount(s: string | number | null | undefined): number | null {
   if (s === null || s === undefined) return null;
   if (typeof s === 'number') return s;
-  let t = s.replace(/[^\d,.-]/g, '');
+  let t = s.replace(/[^\d,.-]/g, '').replace(/[.,]$/, '');
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  // '40.000.000' albo '800.000' – kropki jako separator tysięcy
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   const n = Number(t);
   return t !== '' && Number.isFinite(n) ? n : null;
 }

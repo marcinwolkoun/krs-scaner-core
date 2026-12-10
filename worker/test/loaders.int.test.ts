@@ -18,8 +18,8 @@ const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.ur
 const url = process.env.DATABASE_URL;
 
 describe.skipIf(!url)('loadery (Postgres)', () => {
-  const sql = connect(url);
-  afterAll(() => sql.end());
+  const sql = url ? connect(url) : (null as never);
+  afterAll(() => sql?.end());
   const odpis = JSON.parse(fx('krs-odpis-aktualny-syntetyczny.json'));
 
   it('zapisuje odpis KRS: podmiot, PKD, osoby, powiązania, wpis', async () => {
@@ -80,5 +80,25 @@ describe.skipIf(!url)('loadery (Postgres)', () => {
     expect(flags.map((f) => f.flag)).not.toContain('vat_not_registered');
     const [{ n }] = await sql<[{ n: number }]>`select count(*)::int n from bank_account where entity_id = ${entityId}`;
     expect(n).toBe(1);
+  });
+});
+
+describe.skipIf(!url)('mapy strony z bazy (Postgres)', () => {
+  it('generuje indeks i pliki tylko dla indeksowalnych kart', async () => {
+    const { publishSitemaps } = await import('../src/seo/publish.js');
+    const { LocalDirWriter } = await import('../src/seo/storage.js');
+    const { mkdtemp, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const sql = connect(url);
+    const dir = await mkdtemp(join(tmpdir(), 'sitemaps-'));
+    const out = await publishSitemaps(sql, new LocalDirWriter(dir), { baseUrl: 'https://krsscaner.pl', publicPrefix: 'https://krsscaner.pl/sitemaps' });
+    expect(out[0]!.name).toBe('sitemap-index.xml');
+    const spolki = await readFile(join(dir, 'sitemap-spolki-1.xml'), 'utf8');
+    expect(spolki).toContain('/spolka/0099900001/kodwerk-sp-z-o-o');
+    const hidden = await sql<{ path: string }[]>`select path from v_entity_seo where not indexable`;
+    expect(hidden.length).toBeGreaterThan(0); // np. holdingi bez sprawozdań
+    for (const h of hidden) expect(spolki).not.toContain(`<loc>https://krsscaner.pl${h.path}</loc>`);
+    await sql.end();
   });
 });

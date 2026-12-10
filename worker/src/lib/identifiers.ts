@@ -29,6 +29,14 @@ export function isValidRegon(regon: string): boolean {
   return false;
 }
 
+/** REGON 14-cyfrowy zakończony '00000' to REGON jednostki macierzystej (9 cyfr). */
+export function normalizeRegon(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const d = input.replace(/[^0-9]/g, '');
+  const r = d.length === 14 && d.endsWith('00000') ? d.slice(0, 9) : d;
+  return isValidRegon(r) ? r : null;
+}
+
 /** KRS nie ma sumy kontrolnej: 10 cyfr z zerami wiodącymi. */
 export function normalizeKrs(input: string | number): string | null {
   const d = digits(String(input));
