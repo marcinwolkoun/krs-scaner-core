@@ -27,7 +27,7 @@ export interface CanonicalEntity {
   shareCapital?: number | null; shareCapitalPaid?: number | null; capitalCurrency?: string;
   address?: CanonicalAddress;
   email?: string | null; website?: string | null;
-  pkd?: { version: '2007' | '2025'; code: string; isPrimary: boolean }[];
+  pkd?: { version: '2007' | '2025'; code: string; isPrimary: boolean; name?: string | null }[];
   formerNames?: { name: string; validFrom?: string | null; validTo?: string | null }[];
 }
 

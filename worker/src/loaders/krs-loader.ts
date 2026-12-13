@@ -6,6 +6,7 @@
 import type { CanonicalRelationship, KrsExtract } from '../connectors/core/canonical.js';
 import type { Sql } from './db.js';
 import { resolvePerson } from './identity.js';
+import { ensurePkd2007 } from './pkd-dictionary.js';
 
 export interface LoadResult { entityId: string; created: boolean; relationshipsAdded: number; relationshipsClosed: number; warnings: string[] }
 
@@ -37,6 +38,14 @@ export async function upsertEntity(sql: Sql, e: KrsExtract['entity'], source: 'k
     const codes = await sql<{ id: number; code: string; version: string }[]>`
       select id, code, version::text from public.pkd_code where version::text || ':' || code in ${sql(e.pkd.map((p) => `${p.version}:${p.code}`))}`;
     const byKey = new Map(codes.map((c) => [`${c.version}:${c.code}`, c.id]));
+    // kody spoza słownika: uzupełniamy słownik z oficjalnej nazwy z odpisu
+    for (const p of e.pkd) {
+      const k = `${p.version}:${p.code}`;
+      if (!byKey.has(k) && p.version === '2007') {
+        const pid = await ensurePkd2007(sql, p.code, p.name);
+        if (pid) byKey.set(k, pid);
+      }
+    }
     await sql`update public.entity_pkd set valid_to = current_date where entity_id = ${id} and source = ${source} and valid_to is null`;
     await sql`delete from public.entity_pkd where entity_id = ${id} and source = ${source} and valid_to = current_date and valid_from = current_date`;
     for (const p of e.pkd) {

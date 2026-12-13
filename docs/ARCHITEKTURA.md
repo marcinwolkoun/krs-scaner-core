@@ -242,6 +242,25 @@ Dane mockowe (etap 3): 20+ spółek z 3 kodów PKD (np. 62.01.Z, 56.10.A, 41.20.
 
 ---
 
+## 5a. Zasilanie danymi i funkcje API (etap 4, 13.12.2026)
+
+**Masowe zasilanie** (`npm run krs:sync`, kolejka `etl.krs_queue`): numery KRS z biuletynu zmian API KRS (`/api/krs/Biuletyn/{data}`, ok. 3 000 spółek w dzień roboczy), z archiwum MSiG i ze spółek-matek. Odpisy pobierane w tempie ok. 2/s (ok. 170 tys. dziennie przy pracy ciągłej). Odpowiedź 204 bez treści = brak odpisu w rejestrze. Słownik PKD 2007 uzupełnia się z oficjalnych nazw podklas w odpisach (poziomy wyżej z nazwą zastępczą do czasu importu słownika GUS).
+
+**GUS REGON** (`npm run regon`, `src/connectors/regon/bir.ts`): BIR1.1 (SOAP 1.2), raporty `BIR11OsPrawna` i `BIR11OsPrawnaPkd`; uzupełnia www, e-mail, TERYT i PKD z GUS. Wymaga klucza GUS (bezpłatny, na wniosek) i dopuszczenia hosta `wyszukiwarkaregon.stat.gov.pl`.
+
+**Codzienny przebieg** (`npm run daily`, cron): biuletyn z wczoraj → odpisy → ujawnianie osób z MSiG → Biała Lista VAT (limit dzienny) → domknięcie PKD i agregaty branżowe → mapy strony. Każdy krok w `etl.run`.
+
+**Funkcje RPC dla stron** (migracja `20261213000200_api_functions.sql`, wszystkie `security invoker`, RLS obowiązuje):
+
+| Funkcja | Strona |
+|---|---|
+| `company_profile(krs)` | karta spółki w jednym zapytaniu (dane, SEO, PKD, osoby i spółki-wspólnicy, udziały w innych spółkach, finanse, VAT, flagi ryzyka, upadłości, zdarzenia) |
+| `person_profile(id)` | profil osoby: funkcje i udziały, aktualne i historyczne |
+| `peer_comparison(entity, rok, n)` | porównanie z najbliższymi spółkami z tej samej podklasy PKD i kwartylami branży |
+| `valuation_inputs(entity)` | dane do kalkulatora DCF i mnożników: ostatni rok, historia, CAGR, stawka podatku, mnożniki branżowe, domyślne założenia |
+| `recent_changes(n, rodzaje, pkd)` | kanał zmian na stronę główną i do alertów |
+| istniejące: `search_all`, `graph_neighborhood`, `pkd_ranking`, widoki `v_entity_financials`, `v_entity_seo`, `v_sitemap_entry` | wyszukiwarka, graf, ranking branży, SEO |
+
 ## 6. Frontend w Lovable: założenia UX i wyglądu
 
 Cel: nowoczesny, profesjonalny produkt analityczny, który **nie wygląda jak typowa strona wygenerowana przez AI**. Brief dla Lovable (do wklejenia w etapie frontendu):
