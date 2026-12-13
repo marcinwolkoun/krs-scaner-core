@@ -49,3 +49,7 @@ Lokalnie bez Supabase CLI: Postgres 16 + `supabase/tests/00_supabase_stub.sql`, 
 1. Decyzja o źródle danych osób fizycznych (API KRS je anonimizuje), bez tego graf osób łączy tylko spółki.
 2. Sprawdzić parser na kilkudziesięciu prawdziwych plikach z RDF, zwłaszcza **JednostkaMikro** (inna struktura RZiS) i nowszych wersjach schematów (`1-3`, `2-0`).
 3. Odpis pełny KRS → `krs_entry` / `krs_change` (historia zmian), konektory BIR1.1, CRBR, KRZ, RDF oraz kolejki BullMQ z harmonogramem.
+
+## Codzienny przebieg w GitHub Actions
+
+`.github/workflows/daily.yml` uruchamia `npm run daily` codziennie o 03:15 UTC (oraz ręcznie: Actions → „Codzienny cykl ETL” → Run workflow). Potrzebny jest sekret repozytorium `DATABASE_URL` (Supabase → Connect → Session pooler). Opcjonalnie `PERSON_ID_PEPPER`. Przebieg pobiera do 2500 odpisów KRS (ok. 30–45 min) i nie zapisuje treści odpisów w bazie (`RAW_DOCUMENT_PAYLOAD=none`), żeby zmieścić się w planie Free. Wyniki kroków: `select * from etl.run order by id desc`.

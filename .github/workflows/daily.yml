@@ -1,0 +1,60 @@
+# Codzienny cykl workera ETL (KRS, MSiG, Biała Lista VAT, agregaty PKD) na bazie Supabase.
+# Wymaga sekretu repozytorium DATABASE_URL (Supabase -> Connect -> Session pooler, z hasłem bazy).
+# Bez sekretu przebieg kończy się bez zmian. Wyniki kroków zapisują się w etl.run.
+name: Codzienny cykl ETL
+
+on:
+  schedule:
+    - cron: '15 3 * * *' # 04:15 czasu polskiego zimą, 05:15 latem
+  workflow_dispatch:
+    inputs:
+      krs_limit:
+        description: 'Ile odpisów KRS pobrać w tym przebiegu'
+        default: '2500'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily.yml']
+
+concurrency:
+  group: etl-daily
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      PERSON_ID_PEPPER: ${{ secrets.PERSON_ID_PEPPER }}
+      CONNECTOR_KRS_MODE: live
+      CONNECTOR_VAT_WHITELIST_MODE: live
+      DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '2500' }}
+      VAT_WHITELIST_DAILY_QUOTA: '90'
+      RAW_DOCUMENT_PAYLOAD: none
+    steps:
+      - name: Sprawdź sekret bazy
+        id: guard
+        working-directory: .
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Brak sekretu DATABASE_URL, przebieg pominięty."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+        if: steps.guard.outputs.run == 'true'
+      - name: Codzienny przebieg
+        if: steps.guard.outputs.run == 'true'
+        run: npm run daily -- --skip seo
