@@ -17,7 +17,7 @@ import { modeFromEnv, QuotaExceededError, withPolicies } from '../connectors/cor
 import { connect } from '../loaders/db.js';
 import { loadVatStatus } from '../loaders/vat-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
-import { discoverFromBulletin, discoverFromHolders, isoDays, processQueue } from '../pipeline/krs-sync.js';
+import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue } from '../pipeline/krs-sync.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
 import { publishSitemaps } from '../seo/publish.js';
 import { SupabaseStorageWriter } from '../seo/storage.js';
@@ -44,6 +44,8 @@ const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 await step('krs.discover', async () => ({
   bulletin: await discoverFromBulletin(sql, isoDays(yesterday, yesterday), () => undefined),
   holders: await discoverFromHolders(sql),
+  // pełna baza: kolejne numery KRS (KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
+  range: Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000) > 0 ? await discoverRange(sql, Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000)) : null,
 }));
 await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
   limit: Number(process.env.DAILY_KRS_LIMIT ?? 20000), mode: modeFromEnv('krs'),

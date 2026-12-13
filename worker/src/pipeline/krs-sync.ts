@@ -38,6 +38,28 @@ export async function enqueue(sql: Sql, numbers: string[], reason: string, prior
   return n;
 }
 
+/**
+ * Systematyczne przejście po numerach KRS (nadawane kolejno od 0000000001). Każde wywołanie
+ * dokłada do kolejki kolejne `count` numerów za najwyższym już dodanym z powodu "zakres"
+ * (najniższy priorytet, więc nie wypiera zmian z biuletynu). Numer bez odpisu kończy jako 404.
+ */
+export async function discoverRange(sql: Sql, count: number, maxKrs = 1_400_000): Promise<{ from: number; to: number; added: number }> {
+  const [r] = await sql<[{ position: string } | undefined]>`select position from etl.backfill_cursor where name = 'krs'`;
+  const from = Number(r?.position ?? 0) + 1;
+  const to = Math.min(from + count - 1, maxKrs);
+  if (from > to) return { from, to, added: 0 };
+  // tylko numery, których jeszcze nie ma w kolejce (bez ponownego pobierania znanych spółek)
+  const [ins] = await sql<[{ n: number }]>`
+    with ins as (
+      insert into etl.krs_queue (krs, priority, reason)
+      select lpad(g::text, 10, '0'), 9, 'zakres' from generate_series(${from}::bigint, ${to}::bigint) g
+      on conflict (krs) do nothing returning 1)
+    select count(*)::int as n from ins`;
+  await sql`insert into etl.backfill_cursor (name, position) values ('krs', ${to})
+            on conflict (name) do update set position = excluded.position, updated_at = now()`;
+  return { from, to, added: ins!.n };
+}
+
 export async function discoverFromBulletin(sql: Sql, dates: string[], log = console.log) {
   let total = 0;
   for (const d of dates) {
