@@ -93,7 +93,9 @@ async function releaseUnprocessed(sql: Sql, items: { krs: string }[]) {
 
 export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
 
-export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; log?: (m: string) => void }): Promise<ProcessStats> {
+export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; maxMinutes?: number; log?: (m: string) => void }): Promise<ProcessStats> {
+  // Limit czasu: po nim nie bierzemy nowych pozycji, a niezrobione wracają do kolejki (kolejne kroki zdążą się wykonać).
+  const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
   const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
   const batch = await sql<{ krs: string }[]>`
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
@@ -104,6 +106,7 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
   let breakerWaits = 0;
   const worker = async () => {
     for (let item = work.shift(); item; item = work.shift()) {
+      if (Date.now() >= deadline) { await releaseUnprocessed(sql, [item, ...work.splice(0)]); return; }
       try {
         const { raws, mapped } = await api.fetchAndMap({ krs: item.krs }, { mode: opts.mode, runId: 0 });
         await saveRawDocument(sql, raws[0]!);

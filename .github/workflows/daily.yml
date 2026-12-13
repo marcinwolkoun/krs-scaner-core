@@ -40,7 +40,9 @@ jobs:
       DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '2500' }}
       VAT_WHITELIST_DAILY_QUOTA: '90'
       RAW_DOCUMENT_PAYLOAD: none
-      DB_POOL: '3'
+      DB_POOL: '8'
+      KRS_CONCURRENCY: '6'
+      KRS_QUEUE_MAX_MINUTES: '40'
     steps:
       - name: Dostęp do bazy
         id: guard

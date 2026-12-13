@@ -49,6 +49,9 @@ await step('krs.discover', async () => ({
 }));
 await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
   limit: Number(process.env.DAILY_KRS_LIMIT ?? 20000), mode: modeFromEnv('krs'),
+  // zapis do bazy to wiele krótkich zapytań; więcej równoległych zapisów przy limicie 2 zapytań/s do API KRS
+  concurrency: Number(process.env.KRS_CONCURRENCY ?? 2),
+  maxMinutes: process.env.KRS_QUEUE_MAX_MINUTES ? Number(process.env.KRS_QUEUE_MAX_MINUTES) : undefined,
 }));
 await step('msig.reveal', () => revealFromMsig(sql));
 await step('vat.check', async () => {
