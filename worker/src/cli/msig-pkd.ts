@@ -58,7 +58,7 @@ async function processIssue(meta: Meta) {
   await rm(pdf, { force: true });
   const hits = msigPkdHits(text, divisions);
   for (const h of hits) tracked.add(h.krs);
-  const added = needPkd && hits.length ? await enqueue(sql, hits.map((h) => h.krs), reason, 2) : 0;
+  const added = needPkd && hits.length ? await enqueue(sql, hits.map((h) => h.krs), reason, 0) : 0;
   if (needPkd) await sql`insert into etl.backfill_cursor (name, position) values (${name}, ${hits.length})
             on conflict (name) do update set position = excluded.position, updated_at = now()`;
   let saved = 0;
