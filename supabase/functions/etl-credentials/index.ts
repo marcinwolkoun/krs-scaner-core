@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     if (!/^etl_run_[a-z0-9_]+$/.test(rolname)) continue;
     try { await sql.unsafe(`drop owned by ${rolname}`); await sql.unsafe(`drop role ${rolname}`); } catch { /* np. otwarte połączenie */ }
   }
-  await sql.unsafe(`create role ${user} login bypassrls connection limit 4 password '${password}' valid until '${validUntil}' in role etl_worker`);
+  await sql.unsafe(`create role ${user} login bypassrls connection limit 10 password '${password}' valid until '${validUntil}' in role etl_worker`);
   await sql`insert into etl.run (job, finished_at, status, stats)
     values ('credentials.issue', now(), 'ok', ${sql.json({ user, workflow: claims.workflow, run_id: claims.run_id, sha: claims.sha, event: claims.event_name, valid_until: validUntil })})`;
   return Response.json({ user, password, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil });
