@@ -1,7 +1,7 @@
 // Krótkotrwały dostęp do bazy dla codziennego workflow GitHub Actions (bez stałych sekretów).
 // 1. Workflow przesyła token OIDC GitHuba (audience "krs-scaner-etl").
 // 2. Funkcja sprawdza podpis (JWKS GitHuba) i że token wydano dla repozytorium
-//    marcinwolkoun/krs-scaner-core, gałęzi main i workflow .github/workflows/daily.yml.
+//    marcinwolkoun/krs-scaner-core, gałęzi main i jednego z workflow ETL (daily.yml, msig-gastro.yml).
 // 3. Ustawia roli etl_worker losowe hasło ważne 2 godziny i zwraca je tylko temu wywołaniu.
 // Każde wydanie zapisuje się w etl.run (job "credentials.issue"), bez hasła.
 // Wyłączenie: alter role etl_worker nologin; (albo usunięcie tej funkcji).
@@ -9,7 +9,7 @@ import postgres from 'npm:postgres@3.4.5';
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
 
 const REPO = 'marcinwolkoun/krs-scaner-core';
-const WORKFLOW = `${REPO}/.github/workflows/daily.yml@refs/heads/main`;
+const WORKFLOWS = ['daily.yml', 'msig-gastro.yml'].map((f) => `${REPO}/.github/workflows/${f}@refs/heads/main`);
 const AUDIENCE = 'krs-scaner-etl';
 const VALID_MS = 2 * 60 * 60 * 1000;
 
@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
   } catch {
     return new Response('forbidden', { status: 403 });
   }
-  if (claims.repository !== REPO || claims.ref !== 'refs/heads/main' || claims.workflow_ref !== WORKFLOW) {
+  if (claims.repository !== REPO || claims.ref !== 'refs/heads/main' || !WORKFLOWS.includes(String(claims.workflow_ref))) {
     return new Response('forbidden', { status: 403 });
   }
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -33,6 +33,6 @@ Deno.serve(async (req) => {
   const validUntil = new Date(Date.now() + VALID_MS).toISOString();
   await sql.unsafe(`alter role etl_worker with login password '${password}' valid until '${validUntil}'`);
   await sql`insert into etl.run (job, finished_at, status, stats)
-    values ('credentials.issue', now(), 'ok', ${sql.json({ run_id: claims.run_id, sha: claims.sha, event: claims.event_name, valid_until: validUntil })})`;
+    values ('credentials.issue', now(), 'ok', ${sql.json({ workflow: claims.workflow, run_id: claims.run_id, sha: claims.sha, event: claims.event_name, valid_until: validUntil })})`;
   return Response.json({ user: 'etl_worker', password, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil });
 });

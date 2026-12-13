@@ -1,4 +1,5 @@
 import { PKD2007, detectPkdVersion, sectionOf } from '../src/loaders/pkd-dictionary.js';
+import { msigPkdHits } from '../src/pipeline/msig-pkd.js';
 import { describe, expect, it } from 'vitest';
 import { envelope, mapLegalPerson, pkdDotted, resultOf, rowsOf, BirClient } from '../src/connectors/regon/bir.js';
 import { sectionOf2007 } from '../src/loaders/pkd-dictionary.js';
@@ -94,5 +95,23 @@ describe('wersja PKD z odpisu', () => {
 describe('stare kody PKD 2004', () => {
   it('dział 45 z PKD 2004 nie przełącza listy na 2025', () => {
     expect(detectPkdVersion(['45.21.A', '41.20.Z'])).toBe('2007');
+  });
+});
+
+describe('indeks branżowy z MSiG', () => {
+  const raw = [
+    'XV. WPISY DO KRAJOWEGO REJESTRU SĄDOWEGO',
+    'Poz. 1. BISTRO PRZYKŁAD SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ. KRS 0000123456.',
+    'W dniu 14.05.2025 dokonano wpisu do rejestru KRS nr 5 następującej treści:',
+    'Dz. 3. Rub. 1. Przedmiot działalności wpisać: 1 1. 56 10 A RESTAURACJE I INNE',
+    'STAŁE PLACÓWKI GASTRONOMICZNE 2 2. 47 91 Z SPRZEDAŻ DETALICZNA',
+    'Poz. 2. FIRMA BUDOWLANA SPÓŁKA JAWNA. KRS 0000654321.',
+    'W dniu 14.05.2025 dokonano wpisu do rejestru KRS nr 7 następującej treści:',
+    'Dz. 3. Rub. 1. Przedmiot działalności wpisać: 1 1. 41 20 Z ROBOTY BUDOWLANE',
+    'Dz. 3. Rub. 2. Wzmianki o złożonych dokumentach wpisać: 1 1. data złożenia 14.05.2025 56 10 A',
+    'Cena brutto: 1 zł',
+  ].join('\n');
+  it('znajduje spółkę z PKD 56 i pomija kody spoza rubryki przedmiotu działalności', () => {
+    expect(msigPkdHits(raw, ['56'])).toEqual([{ krs: '0000123456', codes: ['56.10.A'] }]);
   });
 });
