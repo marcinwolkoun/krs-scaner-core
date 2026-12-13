@@ -1,6 +1,7 @@
 # Codzienny cykl workera ETL (KRS, MSiG, Biała Lista VAT, agregaty PKD) na bazie Supabase.
-# Wymaga sekretu repozytorium DATABASE_URL (Supabase -> Connect -> Session pooler, z hasłem bazy).
-# Bez sekretu przebieg kończy się bez zmian. Wyniki kroków zapisują się w etl.run.
+# Dostęp do bazy bez stałego hasła: token OIDC GitHuba -> funkcja Supabase etl-credentials
+# -> rola etl_worker z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
+# Wyniki kroków zapisują się w etl.run.
 name: Codzienny cykl ETL
 
 on:
@@ -19,6 +20,10 @@ concurrency:
   group: etl-daily
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   daily:
     runs-on: ubuntu-latest
@@ -34,17 +39,26 @@ jobs:
       DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '2500' }}
       VAT_WHITELIST_DAILY_QUOTA: '90'
       RAW_DOCUMENT_PAYLOAD: none
+      DB_POOL: '3'
     steps:
-      - name: Sprawdź sekret bazy
+      - name: Dostęp do bazy
         id: guard
         working-directory: .
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::notice::Brak sekretu DATABASE_URL, przebieg pominięty."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          if [ -n "$DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=krs-scaner-etl" | jq -r .value)
+          RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
+            https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
+          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"
+          for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
+            URL="postgresql://etl_worker.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
+            if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$URL"; echo "DATABASE_URL=$URL" >> "$GITHUB_ENV"
+              echo "Połączono przez $HOST"; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          done
+          echo "::error::Nie udało się połączyć z bazą przez pooler Supabase."; exit 1
       - uses: actions/checkout@v4
         if: steps.guard.outputs.run == 'true'
       - uses: actions/setup-node@v4
