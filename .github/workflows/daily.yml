@@ -1,6 +1,6 @@
 # Codzienny cykl workera ETL (KRS, MSiG, Biała Lista VAT, agregaty PKD) na bazie Supabase.
 # Dostęp do bazy bez stałego hasła: token OIDC GitHuba -> funkcja Supabase etl-credentials
-# -> rola etl_worker z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
+# -> rola etl_run_<przebieg> (członek etl_worker) z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
 # Wyniki kroków zapisują się w etl.run. Limit 2500 odpisów ≈ 45 min (≈1350 z 2000 darmowych minut
 # miesięcznie w prywatnym repo).
 name: Codzienny cykl ETL
@@ -51,9 +51,9 @@ jobs:
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=krs-scaner-etl" | jq -r .value)
           RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
             https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
-          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"
+          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"; DBUSER=$(jq -r .user <<<"$RESP")
           for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
-            URL="postgresql://etl_worker.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
+            URL="postgresql://$DBUSER.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
             if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then
               echo "::add-mask::$URL"; echo "DATABASE_URL=$URL" >> "$GITHUB_ENV"
               echo "Połączono przez $HOST"; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
