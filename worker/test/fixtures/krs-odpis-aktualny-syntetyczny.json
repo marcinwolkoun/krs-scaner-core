@@ -1,0 +1,45 @@
+{
+  "_komentarz": "Dane fikcyjne, kształt odpisu aktualnego API KRS odtworzony z dokumentacji; do zastąpienia nagraniem (CONNECTOR_KRS_MODE=record).",
+  "odpis": {
+    "rodzaj": "Aktualny",
+    "naglowekA": {
+      "rejestr": "RejP", "numerKRS": "0099990001", "dataCzasOdpisu": "10.12.2026 18:00:00", "stanZDnia": "10.12.2026",
+      "dataRejestracjiWKRS": "05.03.2015", "liczbaWpisow": 14, "dataOstatniegoWpisu": "21.06.2026", "numerOstatniegoWpisu": 14,
+      "oznaczenieSaduDokonujacegoOstatniegoWpisu": "SĄD REJONOWY DLA M. ST. WARSZAWY W WARSZAWIE, XII WYDZIAŁ GOSPODARCZY KRAJOWEGO REJESTRU SĄDOWEGO",
+      "sygnaturaAktSprawyDotyczacejOstatniegoWpisu": "WA.XII NS-REJ.KRS/012345/26/123", "stanPozycji": 1
+    },
+    "dane": {
+      "dzial1": {
+        "danePodmiotu": { "formaPrawna": "SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ", "identyfikatory": { "regon": "999900017", "nip": "9999000010" }, "nazwa": "ALFA KOD SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ" },
+        "siedzibaIAdres": {
+          "siedziba": { "kraj": "POLSKA", "wojewodztwo": "MAZOWIECKIE", "powiat": "M. ST. WARSZAWA", "gmina": "M. ST. WARSZAWA", "miejscowosc": "WARSZAWA" },
+          "adres": { "ulica": "UL. PRZYKŁADOWA", "nrDomu": "10", "nrLokalu": "5", "miejscowosc": "WARSZAWA", "kodPocztowy": "00-001", "poczta": "WARSZAWA", "kraj": "POLSKA" },
+          "adresStronyInternetowej": "WWW.ALFAKOD.EXAMPLE"
+        },
+        "kapital": { "wysokoscKapitaluZakladowego": { "wartosc": "50.000,00", "waluta": "PLN" } },
+        "wspolnicySpzoo": [
+          { "nazwisko": { "nazwiskoICzlon": "NOWAK" }, "imiona": { "imie": "ANNA", "imieDrugie": "MARIA" }, "identyfikator": { "pesel": "8*********2" }, "posiadaneUdzialy": "600 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 30.000,00 ZŁ", "czyPosiadaCaloscUdzialow": false },
+          { "nazwa": "BETA HOLDING SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ", "identyfikator": { "regon": "999900023" }, "krs": { "krs": "0099990002" }, "posiadaneUdzialy": "400 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 20.000,00 ZŁ", "czyPosiadaCaloscUdzialow": false }
+        ]
+      },
+      "dzial2": {
+        "reprezentacja": {
+          "nazwaOrganu": "ZARZĄD", "sposobReprezentacji": "DO REPREZENTOWANIA SPÓŁKI UPOWAŻNIONY JEST KAŻDY CZŁONEK ZARZĄDU SAMODZIELNIE.",
+          "sklad": [
+            { "nazwisko": { "nazwiskoICzlon": "NOWAK" }, "imiona": { "imie": "ANNA", "imieDrugie": "MARIA" }, "identyfikator": { "pesel": "8*********2" }, "funkcjaWOrganie": "PREZES ZARZĄDU", "czyZawieszona": false },
+            { "nazwisko": { "nazwiskoICzlon": "KOWALSKI-WIŚNIEWSKI" }, "imiona": { "imie": "PIOTR" }, "identyfikator": { "pesel": "7*********1" }, "funkcjaWOrganie": "WICEPREZES ZARZĄDU", "czyZawieszona": false }
+          ]
+        },
+        "organNadzoru": [ { "nazwa": "RADA NADZORCZA", "sklad": [ { "nazwisko": { "nazwiskoICzlon": "ZIELIŃSKA" }, "imiona": { "imie": "EWA" } } ] } ],
+        "prokurenci": [ { "nazwisko": { "nazwiskoICzlon": "LEWANDOWSKI" }, "imiona": { "imie": "MAREK" }, "rodzajProkury": "PROKURA SAMOIZDZIELNA" } ]
+      },
+      "dzial3": {
+        "przedmiotDzialalnosci": {
+          "przedmiotPrzewazajacejDzialalnosci": [ { "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z OPROGRAMOWANIEM", "kodDzial": "62", "kodKlasa": "01", "kodPodklasa": "Z" } ],
+          "przedmiotPozostalejDzialalnosci": [ { "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z DORADZTWEM W ZAKRESIE INFORMATYKI", "kodDzial": "62", "kodKlasa": "02", "kodPodklasa": "Z" } ]
+        }
+      },
+      "dzial6": {}
+    }
+  }
+}

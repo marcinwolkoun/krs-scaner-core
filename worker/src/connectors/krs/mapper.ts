@@ -1,0 +1,194 @@
+/** Odpis aktualny KRS (JSON) -> KrsExtract. Mapper jest tolerancyjny na brakujące sekcje. */
+import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, LegalForm, RelationRole } from '../core/canonical.js';
+import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
+import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
+
+type J = Record<string, any>;
+const arr = (v: unknown): J[] => (Array.isArray(v) ? v : v ? [v as J] : []);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : typeof v === 'number' ? String(v) : null);
+
+const LEGAL_FORMS: [RegExp, LegalForm][] = [
+  [/PROSTA SPÓŁKA AKCYJNA/, 'psa'],
+  [/KOMANDYTOWO-AKCYJNA/, 'ska'],
+  [/SPÓŁKA AKCYJNA/, 'sa'],
+  [/OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ/, 'sp_zoo'],
+  [/SPÓŁKA KOMANDYTOWA/, 'sp_k'],
+  [/SPÓŁKA JAWNA/, 'sp_j'],
+  [/SPÓŁKA PARTNERSKA/, 'sp_p'],
+  [/SPÓŁDZIELNIA/, 'cooperative'],
+  [/FUNDACJA/, 'foundation'],
+  [/STOWARZYSZENIE/, 'association'],
+  [/PRZEDSIĘBIORSTWO PAŃSTWOWE/, 'state_enterprise'],
+  [/ODDZIAŁ ZAGRANICZNEGO/, 'foreign_branch'],
+];
+
+export function legalFormOf(s: string | null): LegalForm {
+  const u = (s ?? '').toUpperCase();
+  return LEGAL_FORMS.find(([re]) => re.test(u))?.[1] ?? 'other';
+}
+
+function personOf(p: J): CanonicalPerson | null {
+  const last = str(p?.nazwisko?.nazwiskoICzlon) ?? str(p?.nazwisko);
+  const first = str(p?.imiona?.imie) ?? str(p?.imiona);
+  if (!last || !first) return null;
+  const pesel = str(p?.identyfikator?.pesel);
+  const second = str(p?.imiona?.imieDrugie);
+  const anonymized = /\*/.test(last + first);
+  const tc = (s: string) => (anonymized ? s : titleCase(s));
+  return {
+    firstName: tc(first),
+    secondNames: second ? tc(second) : null,
+    lastName: tc(last),
+    pesel: pesel && /^\d{11}$/.test(pesel) ? pesel : null,
+    peselMasked: pesel && !/^\d{11}$/.test(pesel) ? pesel : null,
+    anonymized,
+  };
+}
+
+/** Wspólnik/akcjonariusz może być osobą albo podmiotem (nazwa + KRS/REGON). */
+function holderOf(p: J): CanonicalRelationship['holder'] | null {
+  const person = personOf(p);
+  if (person) return { person };
+  const name = str(p?.nazwa);
+  if (!name) return null;
+  // API: "krs": { "krs": "0000303299" }; "0000000000" oznacza brak numeru (np. podmiot zagraniczny)
+  const krsRaw = str(p?.krs?.krs) ?? str(p?.krs) ?? str(p?.identyfikator?.krs);
+  const krs = krsRaw && !/^0+$/.test(krsRaw) ? normalizeKrs(krsRaw) : null;
+  return { entity: { name, krs, regon: normalizeRegon(str(p?.identyfikator?.regon)) } };
+}
+
+function boardRole(fn: string | null): RelationRole {
+  const u = (fn ?? '').toUpperCase();
+  return /(^|\s)PREZES/.test(u) && !/WICEPREZES/.test(u) ? 'board_president' : 'board_member';
+}
+
+export function mapOdpis(json: J): KrsExtract {
+  const warnings: string[] = [];
+  const odpis = json?.odpis ?? json;
+  const head = odpis?.naglowekA ?? {};
+  const d1 = odpis?.dane?.dzial1 ?? {};
+  const d2 = odpis?.dane?.dzial2 ?? {};
+  const d3 = odpis?.dane?.dzial3 ?? {};
+  const d6 = odpis?.dane?.dzial6 ?? {};
+
+  const dp = d1.danePodmiotu ?? {};
+  const nip = str(dp?.identyfikatory?.nip);
+  const regon = normalizeRegon(str(dp?.identyfikatory?.regon));
+  const krs = normalizeKrs(str(head.numerKRS) ?? '');
+  const name = str(dp.nazwa);
+  if (!name) throw new Error('Odpis KRS bez nazwy podmiotu');
+  if (nip && !isValidNip(nip)) warnings.push(`Niepoprawny NIP w odpisie: ${nip}`);
+  if (JSON.stringify(d2).includes('*')) warnings.push('Dane osób fizycznych zanonimizowane w API KRS (nie da się ich powiązać między spółkami)');
+
+  const capital = parsePlAmount(d1?.kapital?.wysokoscKapitaluZakladowego?.wartosc ?? null);
+  const capitalPaid = parsePlAmount(d1?.kapital?.czescKapitaluWplaconegoPokrytego?.wartosc ?? d1?.kapital?.wartoscCzesciKapitaluWplaconego?.wartosc ?? null);
+
+  // status: likwidacja / upadłość / restrukturyzacja z działu 6, wykreślenie z nagłówka
+  let status: EntityStatus = 'active';
+  if (str(head.dataWykreslenia) || /WYKRE/i.test(str(head.stanPozycji) ?? '')) status = 'deregistered';
+  else if (arr(d6.likwidacja).length) status = 'in_liquidation';
+  else if (arr(d6.postepowanieUpadlosciowe).length || arr(d6.informacjaOOtwarciuPostepowaniaUpadlosciowego).length) status = 'in_bankruptcy';
+  else if (arr(d6.postepowanieRestrukturyzacyjne).length) status = 'in_restructuring';
+
+  const siedziba = d1?.siedzibaIAdres?.siedziba ?? {};
+  const adres = d1?.siedzibaIAdres?.adres ?? {};
+
+  const pkd: KrsExtract['entity']['pkd'] = [];
+  const pkdCode = (p: J) => {
+    const dz = str(p.kodDzial), kl = str(p.kodKlasa), pod = str(p.kodPodklasa);
+    return dz && kl && pod ? `${dz}.${kl}.${pod}` : null;
+  };
+  for (const p of arr(d3?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci)) {
+    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: true });
+  }
+  for (const p of arr(d3?.przedmiotDzialalnosci?.przedmiotPozostalejDzialalnosci)) {
+    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: false });
+  }
+  // PKD 2025: kod 2025 rozpoznajemy po formacie (spółki aktualizują wpisy do 31.12.2026);
+  // dokładną wersję klasyfikacji rozstrzyga loader na podstawie słownika i daty wpisu.
+
+  const rel: CanonicalRelationship[] = [];
+  // dział 1: wspólnicy sp. z o.o., jedyny akcjonariusz, wspólnicy spółek osobowych
+  for (const w of arr(d1.wspolnicySpzoo)) {
+    const holder = holderOf(w);
+    if (!holder) { warnings.push('Wspólnik bez danych identyfikujących'); continue; }
+    const shares = parseSharesText(str(w.posiadaneUdzialy));
+    rel.push({
+      holder, role: 'shareholder', sharesCount: shares.count, sharesValue: shares.value,
+      ownershipPct: shares.value !== null && capital ? round4((shares.value / capital) * 100) : (w.czyPosiadaCaloscUdzialow ? 100 : null),
+      isSoleShareholder: !!w.czyPosiadaCaloscUdzialow,
+    });
+  }
+  for (const w of arr(d1.jedynyAkcjonariusz)) {
+    const holder = holderOf(w);
+    // "jedyny akcjonariusz" bywa wpisany z czyPosiadaCaloscAkcji = false – wtedy nie zakładamy 100%
+    const all = w.czyPosiadaCaloscAkcji === true;
+    if (holder) rel.push({ holder, role: 'shareholder', ownershipPct: all ? 100 : null, isSoleShareholder: all });
+  }
+  for (const w of arr(d1.wspolnicy)) {
+    const holder = holderOf(w);
+    if (!holder) continue;
+    const kind = (str(w.rodzajWspolnika) ?? '').toUpperCase();
+    rel.push({ holder, role: kind.includes('KOMANDYTARIUSZ') ? 'limited_partner' : kind.includes('KOMPLEMENTARIUSZ') ? 'general_partner' : 'shareholder' });
+  }
+
+  // dział 2: zarząd, organ nadzoru, prokurenci
+  const repr = d2.reprezentacja ?? null;
+  for (const m of arr(repr?.sklad)) {
+    const person = personOf(m);
+    if (!person) continue;
+    if (m.czyZawieszona === true) warnings.push(`Zawieszony członek organu: ${person.lastName}`);
+    rel.push({ holder: { person }, role: boardRole(str(m.funkcjaWOrganie)), functionTitle: str(m.funkcjaWOrganie) });
+  }
+  for (const organ of arr(d2.organNadzoru)) {
+    const role: RelationRole = /KOMISJA REWIZYJNA/i.test(str(organ.nazwa) ?? '') ? 'audit_committee' : 'supervisory_board';
+    for (const m of arr(organ.sklad)) {
+      const person = personOf(m);
+      if (person) rel.push({ holder: { person }, role, functionTitle: str(m.funkcjaWOrganie) ?? str(organ.nazwa) });
+    }
+  }
+  for (const p of arr(d2.prokurenci)) {
+    const person = personOf(p);
+    if (person) rel.push({ holder: { person }, role: 'proxy', functionTitle: str(p.rodzajProkury) });
+  }
+  for (const l of arr(d6.likwidacja).flatMap((x) => arr(x.likwidatorzy))) {
+    const person = personOf(l);
+    if (person) rel.push({ holder: { person }, role: 'liquidator' });
+  }
+
+  return {
+    entity: {
+      krs, nip: nip && isValidNip(nip) ? nip : null, regon,
+      registry: str(head.rejestr) === 'RejS' ? 'krs_s' : 'krs_p',
+      country: 'PL', name, legalForm: legalFormOf(str(dp.formaPrawna)), status,
+      registeredAt: toIsoDate(str(head.dataRejestracjiWKRS)),
+      deregisteredAt: toIsoDate(str(head.dataWykreslenia)),
+      shareCapital: capital, shareCapitalPaid: capitalPaid,
+      capitalCurrency: str(d1?.kapital?.wysokoscKapitaluZakladowego?.waluta) ?? 'PLN',
+      address: {
+        voivodeship: str(siedziba.wojewodztwo)?.toLowerCase() ?? null,
+        county: str(siedziba.powiat), municipality: str(siedziba.gmina),
+        city: str(adres.miejscowosc) ?? str(siedziba.miejscowosc),
+        postalCode: str(adres.kodPocztowy), street: str(adres.ulica),
+        buildingNo: str(adres.nrDomu), unitNo: str(adres.nrLokalu),
+        terytVoiv: terytOfVoivodeship(str(siedziba.wojewodztwo)),
+        country: str(adres.kraj) ?? 'POLSKA',
+      },
+      email: str(d1?.siedzibaIAdres?.adresPocztyElektronicznej),
+      website: str(d1?.siedzibaIAdres?.adresStronyInternetowej),
+      pkd,
+    },
+    representation: repr ? { bodyName: str(repr.nazwaOrganu), rule: str(repr.sposobReprezentacji) } : null,
+    relationships: rel,
+    lastEntry: {
+      no: head.numerOstatniegoWpisu ? Number(head.numerOstatniegoWpisu) : null,
+      date: toIsoDate(str(head.dataOstatniegoWpisu)),
+      court: str(head.oznaczenieSaduDokonujacegoOstatniegoWpisu),
+      signature: str(head.sygnaturaAktSprawyDotyczacejOstatniegoWpisu),
+    },
+    asOf: toIsoDate(str(head.stanZDnia)),
+    warnings,
+  };
+}
+
+const round4 = (n: number) => Math.round(n * 1e4) / 1e4;

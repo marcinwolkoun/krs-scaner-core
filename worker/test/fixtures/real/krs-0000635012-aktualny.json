@@ -1,0 +1,525 @@
+{
+  "odpis": {
+    "rodzaj": "Aktualny",
+    "naglowekA": {
+      "rejestr": "RejP",
+      "numerKRS": "0000635012",
+      "dataCzasOdpisu": "10.12.2026 19:54:48",
+      "stanZDnia": "01.12.2026",
+      "dataRejestracjiWKRS": "02.09.2016",
+      "numerOstatniegoWpisu": 89,
+      "dataOstatniegoWpisu": "05.11.2026",
+      "sygnaturaAktSprawyDotyczacejOstatniegoWpisu": "PO.VIII NS-REJ.KRS/32819/26/921",
+      "oznaczenieSaduDokonujacegoOstatniegoWpisu": "SĄD REJONOWY POZNAŃ - NOWE MIASTO I WILDA W POZNANIU, VIII WYDZIAŁ GOSPODARCZY KRAJOWEGO REJESTRU SĄDOWEGO",
+      "stanPozycji": 1
+    },
+    "dane": {
+      "dzial1": {
+        "danePodmiotu": {
+          "formaPrawna": "SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          "identyfikatory": {
+            "regon": "36533155300000",
+            "nip": "5252674798"
+          },
+          "nazwa": "ALLEGRO SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          "daneOWczesniejszejRejestracji": {},
+          "czyProwadziDzialalnoscZInnymiPodmiotami": false,
+          "czyPosiadaStatusOPP": false
+        },
+        "siedzibaIAdres": {
+          "siedziba": {
+            "kraj": "POLSKA",
+            "wojewodztwo": "WIELKOPOLSKIE",
+            "powiat": "POZNAŃ",
+            "gmina": "POZNAŃ",
+            "miejscowosc": "POZNAŃ"
+          },
+          "adres": {
+            "ulica": "UL. WIERZBIĘCICE",
+            "nrDomu": "1B",
+            "miejscowosc": "POZNAŃ",
+            "kodPocztowy": "61-569",
+            "poczta": "POZNAŃ",
+            "kraj": "POLSKA"
+          },
+          "adresDoDoreczenElektronicznychWpisanyDoBAE": "AE:PL-82834-96805-BTBTU-28"
+        },
+        "umowaStatut": {
+          "informacjaOZawarciuZmianieUmowyStatutu": [
+            {
+              "zawarcieZmianaUmowyStatutu": "AKT NOTARIALNY Z DN. 28.07.2016R., REP. A NR 3027/2016, SPORZĄDZONY PRZEZ ANETĘ ORCZYK NOTARIUSZ W WARSZAWIE, PROWADZĄCĄ KANCELARIĘ NOTARIALNĄ PRZY AL. KOMISJI EDUKACJI NARODOWEJ 57 LOK.1"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "14.09.2016 R., REP. A NR 4582/2016, MAGDALENA DĄBROWSKA, NOTARIUSZ W WARSZAWIE, KANCELARIA NOTARIALNA MAGDALENA DĄBROWSKA NOTARIUSZ JOANNA SZESZKOWSKA NOTARIUSZ S. C. W WARSZAWIE, ZMIANA: § 2 UST. 1, UST. 2, § 5 UST. 8, § 12 UST. 7 AKTU ZAŁOŻYCIELSKIEGO."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "28.12.2016R., REP.A NR 6578/2016, MAGDALENA DĄBROWSKA NOTARIUSZ, KANCELARIA NOTARIALNA W WARSZAWIE, ZMIENIONO TREŚĆ: §5 UST.7, §7 UST.2, §8 UST.2, §8 UST.3, §9, §10 UST.6, §10 UST.7, §12, §13, §15 UST.2, ZMIANA NUMERACJI §13 OTRZYMUJE NUMER 14, A §14 OTRZYMUJE NUMER 15"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "3.03.2017 R., REP. A NR 1387/2017, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA MAGDALENA DĄBROWSKA NOTARIUSZ JOANNA SZESZKOWSKA NOTARIUSZ SPÓŁKA CYWILNA W WARSZAWIE; \nZMIENIONO § 2 UST. 3, § 10 UST. 1; § 12 UST. 3; § 13 UST. 3;\nDODANO § 13 UST. 10-12"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "12.07.2017 R., REP. A NR 3046/2017, KANCELARIA NOTARIALNA MAGDALENA DĄBROWSKA - NOTARIUSZ JOANNA SZESZKOWSKA - NOTARIUSZ SPÓŁKA CYWILNA, AL. NIEPODLEGŁOŚCI 245 LOK. 103, 02-009 WARSZAWA, ZMIANA: § 2 ORAZ § 4 UST. 1 ORAZ § 5 UST. 1 ORAZ § 5 UST. 3, PRZYJĘCIE TEKSTU JEDNOLITEGO AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "10.10.2017 R., NR REPERTORIUM A. 4112/2017, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA MAGDALENA DĄBROWSKA - NOTARIUSZ JOANNA SZESZKOWSKA - NOTARIUSZ SPÓŁKA CYWILNA, AL. NIEPODLEGŁOŚCI 245 LOK.103, 02-009 WARSZAWA,\nZMIANA:\n§12 UST. 6\nUSUNIĘCIE:\n§14 UST 4 AKTU ZAŁOŻYCIELSKIEGO\nPRZYJĘCIE TEKSTU JEDNOLITEGO AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "17.05.2019 R., REP. A NR 2190/2019, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. NIEPODLEGŁOŚCI 245 LOK. 103, ZMIENIONO § 5 UST. 1 ORAZ § 5 UST. 3 PKT 3) AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI. PRZYJĘTO TEKST JEDNOLITY."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "12.10.2020 R., REP. A NR 3605/2020, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. NIEPODLEGŁOŚCI 245 LOK. 103, ZMIENIONO § 9, § 10 UST. 6 LIT. B) ORAZ LIT. I), UCHYLONO § 13 AKTU ZAŁOŻYCIELSKIEGO, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "01.02.2021 R., REP. A NR 424/2021, NOTARIUSZ ANNA ZIÓŁKOWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. JANA PAWŁA II NR 22, DODANO: UST. 5 DO § 11 AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI."
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "20.07.2021 R., REP. NR A 2584/2021, NOTARIUSZ ANNA ZIÓŁKOWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. JANA PAWŁA II NR 22, ZMIENIONO § 4 UST. 1 AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "15.02.2022 R., REP. NR A 1776/2022, NOTARIUSZ GRZEGORZ ROGALA, KANCELARIA NOTARIALNA W WARSZAWIE, UL. RONDO ONZ 1, ZMIENIONO § 4 UST. 1 AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI"
+            },
+            {
+              "zawarcieZmianaUmowyStatutu": "1.04.2022 R., REP. NR A 1939/2022, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. NIEPODLEGŁOŚCI 245/103, ZMIENIONO § 5 UST. 1 ORAZ § 5 UST. 3 AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI\n\n5.05.2022 R., REP. NR A 2837/2022, NOTARIUSZ MAGDALENA DĄBROWSKA, KANCELARIA NOTARIALNA W WARSZAWIE, AL. NIEPODLEGŁOŚCI 245/103, ZMIENIONO § 2 UST. 1 ORAZ § 2 UST. 2 AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI, PRZYJĘTO TEKST JEDNOLITY AKTU ZAŁOŻYCIELSKIEGO SPÓŁKI"
+            }
+          ]
+        },
+        "pozostaleInformacje": {
+          "czasNaJakiUtworzonyZostalPodmiot": "NIEOZNACZONY",
+          "informacjaOLiczbieUdzialow": "WIĘKSZĄ LICZBĘ UDZIAŁÓW"
+        },
+        "wspolnicySpzoo": [
+          {
+            "nazwa": "ALLEGRO.EU SA",
+            "identyfikator": {},
+            "krs": {
+              "krs": "0000000000"
+            },
+            "posiadaneUdzialy": "800.000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 40.000.000 ZŁ",
+            "czyPosiadaCaloscUdzialow": true
+          }
+        ],
+        "kapital": {
+          "wysokoscKapitaluZakladowego": {
+            "wartosc": "40000000,00",
+            "waluta": "PLN"
+          },
+          "wniesioneAporty": {
+            "okreslenieWartosciUdzialowObjetychZaAport": [
+              {
+                "wartosc": "6983050,00",
+                "waluta": "PLN"
+              }
+            ]
+          }
+        }
+      },
+      "dzial2": {
+        "reprezentacja": {
+          "nazwaOrganu": "ZARZĄD",
+          "sposobReprezentacji": "DO SKŁADANIA OŚWIADCZEŃ W IMIENIU SPÓŁKI WYMAGANE JEST WSPÓŁDZIAŁANIE DWÓCH CZŁONKÓW ZARZĄDU SPÓŁKI LUB JEDNEGO CZŁONKA ZARZĄDU ŁĄCZNIE Z PROKURENTEM.",
+          "sklad": [
+            {
+              "nazwisko": {
+                "nazwiskoICzlon": "K*******"
+              },
+              "imiona": {
+                "imie": "M*****",
+                "imieDrugie": "P****"
+              },
+              "identyfikator": {
+                "pesel": "7**********"
+              },
+              "funkcjaWOrganie": "PREZES ZARZĄDU",
+              "czyZawieszona": false
+            },
+            {
+              "nazwisko": {
+                "nazwiskoICzlon": "O****",
+                "nazwiskoIICzlon": "T*****"
+              },
+              "imiona": {
+                "imie": "K********",
+                "imieDrugie": "S*****"
+              },
+              "identyfikator": {
+                "pesel": "7**********"
+              },
+              "funkcjaWOrganie": "CZŁONEK ZARZĄDU",
+              "czyZawieszona": false
+            }
+          ]
+        },
+        "prokurenci": [
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "G******"
+            },
+            "imiona": {
+              "imie": "Ł*****",
+              "imieDrugie": "B*********"
+            },
+            "identyfikator": {
+              "pesel": "7**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "D****"
+            },
+            "imiona": {
+              "imie": "M*****",
+              "imieDrugie": "J*****"
+            },
+            "identyfikator": {
+              "pesel": "8**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "C******"
+            },
+            "imiona": {
+              "imie": "G*******"
+            },
+            "identyfikator": {
+              "pesel": "7**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "L**********"
+            },
+            "imiona": {
+              "imie": "F****",
+              "imieDrugie": "W*****"
+            },
+            "identyfikator": {
+              "pesel": "8**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "R******"
+            },
+            "imiona": {
+              "imie": "D****",
+              "imieDrugie": "W******"
+            },
+            "identyfikator": {
+              "dataUrodzenia": "07.10.1963"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "R*******"
+            },
+            "imiona": {
+              "imie": "D*****"
+            },
+            "identyfikator": {
+              "pesel": "8**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          },
+          {
+            "nazwisko": {
+              "nazwiskoICzlon": "C****"
+            },
+            "imiona": {
+              "imie": "I***",
+              "imieDrugie": "M******"
+            },
+            "identyfikator": {
+              "pesel": "7**********"
+            },
+            "rodzajProkury": "PROKURA ŁĄCZNA Z DRUGIM PROKURENTEM ALBO CZŁONKIEM ZARZĄDU"
+          }
+        ]
+      },
+      "dzial3": {
+        "przedmiotDzialalnosci": {
+          "przedmiotPrzewazajacejDzialalnosci": [
+            {
+              "opis": "DZIAŁALNOŚĆ PORTALI INTERNETOWYCH",
+              "kodDzial": "63",
+              "kodKlasa": "12",
+              "kodPodklasa": "Z"
+            }
+          ],
+          "przedmiotPozostalejDzialalnosci": [
+            {
+              "opis": "PRZETWARZANIE DANYCH; ZARZĄDZANIE STRONAMI INTERNETOWYMI (HOSTING) I PODOBNA DZIAŁALNOŚĆ",
+              "kodDzial": "63",
+              "kodKlasa": "11",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "POZOSTAŁA DZIAŁALNOŚĆ USŁUGOWA W ZAKRESIE TECHNOLOGII INFORMATYCZNYCH I KOMPUTEROWYCH",
+              "kodDzial": "62",
+              "kodKlasa": "09",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "REKLAMA",
+              "kodDzial": "73",
+              "kodKlasa": "1"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z ZARZĄDZANIEM URZĄDZENIAMI INFORMATYCZNYMI",
+              "kodDzial": "62",
+              "kodKlasa": "03",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "SPRZEDAŻ DETALICZNA PROWADZONA PRZEZ DOMY SPRZEDAŻY WYSYŁKOWEJ LUB INTERNET",
+              "kodDzial": "47",
+              "kodKlasa": "91",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z OPROGRAMOWANIEM",
+              "kodDzial": "62",
+              "kodKlasa": "01",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "DZIAŁALNOŚĆ ZWIĄZANA Z DORADZTWEM W ZAKRESIE INFORMATYKI",
+              "kodDzial": "62",
+              "kodKlasa": "02",
+              "kodPodklasa": "Z"
+            },
+            {
+              "opis": "POŚREDNICTWO W SPRZEDAŻY MIEJSCA NA CELE REKLAMOWE W MEDIACH ELEKTRONICZNYCH (INTERNET)",
+              "kodDzial": "73",
+              "kodKlasa": "12",
+              "kodPodklasa": "C"
+            },
+            {
+              "opis": "MAGAZYNOWANIE I PRZECHOWYWANIE POZOSTAŁYCH TOWARÓW",
+              "kodDzial": "52",
+              "kodKlasa": "10",
+              "kodPodklasa": "B"
+            }
+          ]
+        },
+        "wzmiankiOZlozonychDokumentach": {
+          "wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego": [
+            {
+              "dataZlozenia": "21.06.2018",
+              "zaOkresOdDo": "OD 02.09.2016 DO 31.12.2017"
+            },
+            {
+              "dataZlozenia": "18.06.2019",
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "dataZlozenia": "09.07.2020",
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "dataZlozenia": "09.06.2021",
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "dataZlozenia": "02.06.2022",
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "dataZlozenia": "18.05.2023",
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "dataZlozenia": "24.06.2024",
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "dataZlozenia": "14.04.2025",
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "dataZlozenia": "21.04.2026",
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuOpiniiBieglegoRewidentaSprawozdaniaZBadania": [
+            {
+              "zaOkresOdDo": "OD 02.09.2016 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuUchwalyPostanowieniaOZatwierdzeniuRocznegoSprawozdaniaFinansowego": [
+            {
+              "zaOkresOdDo": "OD 02.09.2016 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuSprawozdaniaZDzialalnosci": [
+            {
+              "zaOkresOdDo": "OD 02.09.2016 DO 31.12.2017"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2018 DO 31.12.2018"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2019 DO 31.12.2019"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2020 DO 31.12.2020"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2021 DO 31.12.2021"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ]
+        },
+        "sprawozdaniaGrupyKapitalowej": {
+          "wzmiankaOZlozeniuSkonsolidowanegoRocznegoSprawozdaniaFinansowego": [
+            {
+              "dataZlozenia": "18.05.2023",
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "dataZlozenia": "27.06.2024",
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "dataZlozenia": "03.07.2025",
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "dataZlozenia": "09.07.2026",
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuOpiniiBieglegoRewidentaSprawozdaniaZBadania": [
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ],
+          "wzmiankaOZlozeniuSprawozdaniaZDzialalnosciGrupyKapitalowejSpolkiDominujacejLacznie": [
+            {
+              "zaOkresOdDo": "OD 01.01.2022 DO 31.12.2022"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2023 DO 31.12.2023"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2024 DO 31.12.2024"
+            },
+            {
+              "zaOkresOdDo": "OD 01.01.2025 DO 31.12.2025"
+            }
+          ]
+        },
+        "informacjaODniuKonczacymRokObrotowy": {
+          "dzienKonczacyPierwszyRokObrotowy": "31.12.2017"
+        }
+      },
+      "dzial4": {},
+      "dzial5": {},
+      "dzial6": {
+        "polaczeniePodzialPrzeksztalcenie": [
+          {
+            "okreslenieOkolicznosci": "PRZEJĘCIE INNEJ SPÓŁKI",
+            "opisPolaczeniaPodzialuPrzeksztalcenia": "POŁĄCZENIE PRZEZ PRZEJĘCIE PRZEZ SPÓŁKĘ ALLEGRO.PL SP. Z 0.0. Z SIEDZIBĘ W POZNANIU (SPÓŁKA PRZEJMUJĄCA) SPÓŁKI GRUPA ALLEGRO SP Z 0.0. Z SIEDZIBĄ W POZNANIU (SPÓŁKA PRZEJMOWANA) DOKONANE W TRYBIE ART. 492 PAR. 1 KSH POPRZEZ PRZENIESIENIE CAŁEGO MAJĄTKU SPÓŁKI PRZEJMOWANEJ NA SPÓŁKĘ PRZEJMUJĄCĄ\nUCHWAŁA NR 1 NADZWYCZAJNEGO ZGROMADZENIA WSPÓLNIKÓW SPÓŁKI PRZEJMOWANEJ Z DNIA 10 PAŹDZIERNIKA 2017 R. , ZAPROTOKOŁOWANA PRZEZ NOTARIUSZA MAGDALENĘ DĄBROWSKĄ, KANCELARIA NOTARIALNA W WARSZAWIE, AL NIEPODLEGŁOŚCI 245 LOK 103, REP. A NR 4107/2017\nUCHWAŁA NR 1 NADZWYCZAJNEGO ZGROMADZENIA WSPÓLNIKÓW SPÓŁKI PRZEJMUJĄCEJ Z DNIA 10 PAŹDZIERNIKA 2017 R., ZAPROTOKOŁOWANA PRZEZ NOTARIUSZA MAGDALENĘ DĄBROWSKĄ, KANCELARIA NOTARIALNA W WARSZAWIE, AL NIEPODLEGŁOŚCI 245 LOK. 103, REP. A NR 4112/2017",
+            "podmiotyPrzejmowane": [
+              {
+                "nazwa": "GRUPA ALLEGRO, SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+                "krajNazwaRejestru": "POLSKA, ------",
+                "numerWRejestrzeAlboEwidencji": "0000268796",
+                "identyfikator": {
+                  "regon": "14076250800000"
+                }
+              }
+            ]
+          },
+          {
+            "okreslenieOkolicznosci": "PRZEJĘCIE INNEJ SPÓŁKI",
+            "opisPolaczeniaPodzialuPrzeksztalcenia": "POŁĄCZENIE DOKONANE ZGODNIE Z ART. 492 § 1 PKT 1 KSH (TJ. ŁĄCZENIE POPRZEZ PRZEJĘCIE) POPRZEZ PRZENIESIENIE CAŁEGO MAJĄTKU SPÓŁKI PRZEJMOWANEJ X-PRESS COURIERS SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ NA SPÓŁKĘ PRZEJMUJĄCĄ ALLEGRO.PL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ.\n\nZ UWAGI NA FAKT, ŻE SPÓŁKA PRZEJMUJĄCA POSIADA 100% UDZIAŁÓW W SPÓŁCE PRZEJMOWANEJ, POŁĄCZENIE ZOSTAŁO PRZEPROWADZONE STOSOWNIE DO ART. 516 § 6 KSH, A W SPÓŁCE PRZEJMUJĄCEJ NIE DOSZŁO DO PODWYŻSZENIA KAPITAŁU ZAKŁADOWEGO.\n\nPOŁĄCZENIE DOKONANE NA MOCY UCHWAŁY NADZWYCZAJNEGO ZGROMADZENIA WSPÓLNIKÓW ALLEGRO.PL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ Z DNIA 15.02.2022 R., REP. A NR 1776/2022 ORAZ UCHWAŁY NADZWYCZAJNEGO ZGROMADZENIA WSPÓLNIKÓW X-PRESS COURIERS SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ Z DNIA 15.02.2022 R., REP. A NR 1782/2022 PODJĘTYCH PRZED NOTARIUSZEM GRZEGORZEM ROGALĄ W KANCELARII NOTARIALNEJ W WARSZAWIE, 15.02.2022, NADZWYCZAJNE ZGROMADZENIE WSPÓLNIKÓW.",
+            "podmiotyPrzejmowane": [
+              {
+                "nazwa": "X-PRESS COURIERS, SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+                "krajNazwaRejestru": "POLSKA, ------",
+                "identyfikator": {
+                  "regon": "01499564400000"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

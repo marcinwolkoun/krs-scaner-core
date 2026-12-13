@@ -1,8 +1,10 @@
-# KRS Scaner – schemat bazy i architektura (etap 1–2, do akceptacji)
+# KRS Scaner – schemat bazy i architektura
 
 Stan: 10.12.2026. Wariant wybrany przez Marcina: **Lovable (frontend) + Supabase (baza, Auth, API) + osobny worker ETL w Node.js**.
 
-Ten dokument obejmuje wyłącznie kroki 1 i 2 planu: schemat bazy oraz strukturę projektu i architekturę konektorów ETL. Backend (parser XML, worker) i frontend ruszają po akceptacji.
+Etapy 1–2 (schemat bazy, struktura projektu, konektory ETL) zaakceptowane 10.12.2026. Etap 3 (worker: parser XML, konektory KRS i Biała Lista sprawdzone na żywych API, seed mock, mapy strony) opisany w `worker/README.md`.
+
+Aktualizacja 10.12.2026: frontend to **Lovable na TanStack Start z SSR** (nie React + Vite SPA), na własnej domenie, bo ruch z Google jest ważny (sekcja 6a).
 
 ---
 
@@ -39,7 +41,7 @@ flowchart LR
   subgraph Supabase
     PG[(Postgres: public + etl)]; ST[(Storage: surowe XML/JSON)]; AUTH[Auth]; REST[PostgREST + RPC]
   end
-  subgraph Lovable[krs-scaner-web: Lovable, React + Vite]
+  subgraph Lovable[krs-scaner-web: Lovable, TanStack Start SSR]
     UI[Karta spółki · Graf · PKD Explorer · Porównania · Wycena]
   end
   Zrodla --> CON
@@ -96,9 +98,9 @@ krs-scaner-core/                      # repo: baza + ETL
 ├─ docker-compose.yml                 # Redis lokalnie (Supabase lokalnie: supabase start)
 └─ .env.example                       # klucze i tryby konektorów (sekcja 5)
 
-krs-scaner-web/                       # repo: Lovable (React + Vite + TS + Tailwind + shadcn/ui)
+krs-scaner-web/                       # repo: Lovable (TanStack Start SSR + TS + Tailwind + shadcn/ui)
 └─ src/
-   ├─ pages/  (company/:krs, graph/:krs, pkd/:version/:code, compare, valuation/:krs, search)
+   ├─ routes/ (spolka/$krs/$slug, graf/$krs, pkd/$code/$slug, region/$woj/$miasto, porownaj, wycena/$krs, szukaj, sitemap[.]xml)
    ├─ features/ { company, graph, pkd, compare, valuation, watchlist }
    ├─ lib/finance/  { dcf.ts, multiples.ts, sensitivity.ts, format-pl.ts }   # silnik wyceny po stronie klienta
    ├─ lib/supabase/ { client.ts, types.gen.ts }
@@ -199,7 +201,11 @@ Każdy konektor = `fetch` (I/O, zwraca surowe bajty) + `map` (czysta funkcja: su
 | **Biała Lista VAT** (`wl-api.mf.gov.pl`) | REST/JSON wg NIP/REGON/rachunku | nie | **live** | NIP → `vat_check`, `bank_account` | wg limitów dziennych MF; przy większej skali plik płaski MF |
 | **KRZ** | Publiczna wyszukiwarka MS; brak potwierdzonego API do pobierania masowego | — | **mock** | NIP/KRS → `insolvency_proceeding`, `risk_flag` | tygodniowo |
 
-Limity Białej Listy, endpoint biuletynu KRS i obsługa PKD 2025 w raportach BIR sprawdzę na żywo przy implementacji konektorów (etap 3).
+**Weryfikacja na żywo (10.12.2026)**: konektory KRS (`/api/krs/OdpisAktualny/{krs}?rejestr=P&format=json`) i Biała Lista (`/api/search/nip/{nip}?date=`) przetestowane na prawdziwych odpowiedziach, nagrane fixtures w `worker/test/fixtures/real/`. Znalezione i poprawione błędy: HTTP 400 przy polskich znakach w User-Agent, kształt identyfikatora wspólnika-spółki (`krs.krs`, `0000000000` = brak), REGON 14-cyfrowy, kapitał wpłacony, kwoty z kropkami tysięcy, `jedynyAkcjonariusz` bez gwarancji 100%.
+
+**Ważne: API KRS anonimizuje osoby fizyczne** (np. `K*******`, PESEL `8**********`) w odpisie aktualnym i pełnym. Z tego źródła nie da się zbudować grafu osób łączącego spółki; pełne dane mają tylko osoby prawne (wspólnicy-spółki z numerem KRS). Worker zapisuje osoby zanonimizowane jako osobne rekordy w obrębie jednej spółki (`anonymized`, pewność 0) i nigdy ich nie scala między spółkami. Graf osobowy wymaga innego źródła (np. dokumenty e-KRS, CRBR dla beneficjentów) i decyzji prawnej (RODO). Graf spółka–spółka działa w pełni.
+
+Endpoint biuletynu zmian KRS i PKD 2025 w raportach BIR do sprawdzenia przy kolejnych konektorach.
 
 ### Przepływ (BullMQ)
 
@@ -240,10 +246,17 @@ Cel: nowoczesny, profesjonalny produkt analityczny, który **nie wygląda jak ty
 
 ---
 
+## 6a. SEO (ruch z Google)
+
+- **Renderowanie**: TanStack Start z SSR w Lovable (hosting Cloudflare Workers), własna domena na płatnym planie. Karty spółek, PKD i regionów renderowane po stronie serwera z danymi, `<title>`, opisem, canonical i JSON-LD (`Organization`).
+- **Adresy**: `/spolka/{krs}/{slug}`, `/pkd/{kod}/{slug}`, `/region/{województwo}/{miasto}`. Slug liczy baza (`public.slugify`, kolumny `entity.slug`, `pkd_code.name_slug`), skrót formy prawnej zostaje w slugu (`kodwerk-sp-z-o-o`). Zły slug → 301 na kanoniczny.
+- **Indeksowanie**: widok `v_entity_seo` (`indexable`, `lastmod`). Karta jest indeksowalna, gdy ma KRS, nie jest wykreślona i ma co najmniej jedno sprawozdanie; pozostałe dostają `noindex` (cienka treść).
+- **Mapy strony**: worker (`npm run seo:sitemaps`) czyta `v_sitemap_entry`, dzieli na pliki po maks. 50 000 adresów, `lastmod` z dat zmian, i zapisuje do publicznego bucketu Storage `seo` (indeks `sitemap-index.xml` + `sitemap-{spolki|pkd|regiony}-N.xml`). Trasa `/sitemap.xml` we frontendzie zwraca indeks z bucketu; `robots.txt` wskazuje na nią. Klucz `service_role` tylko w workerze.
+
 ## 7. Ryzyka i otwarte kwestie
 
 1. **RDF bez oficjalnego API**: automatyczne pobieranie sprawozdań wymaga sprawdzenia regulaminu i stabilności endpointów; do tego czasu import plików i mock.
-2. **Tożsamość osób**: odpisy KRS nie dają pełnego PESEL, więc ten sam człowiek może wystąpić jako kilka rekordów. Dopasowanie po imionach, nazwisku i fragmencie identyfikatora z oceną pewności; niepewne przypadki trafiają do kolejki weryfikacji.
+2. **Tożsamość osób**: API KRS anonimizuje osoby fizyczne (sekcja 5), więc graf osób wymaga innego źródła. Nawet w dokumentach z pełnymi danymi odpisy KRS nie dają pełnego PESEL, więc ten sam człowiek może wystąpić jako kilka rekordów. Dopasowanie po imionach, nazwisku i fragmencie identyfikatora z oceną pewności; niepewne przypadki trafiają do kolejki weryfikacji.
 3. **RODO**: portal publikuje dane osób z rejestrów jawnych, ale jako administrator danych musi spełnić obowiązek informacyjny i obsłużyć sprzeciw. Przed publicznym startem potrzebna jest opinia prawna.
 4. **Lovable a migracje**: Lovable potrafi sam zmieniać schemat w Supabase. Ustalamy zasadę: zmiany schematu tylko przez migracje w `krs-scaner-core`, Lovable dostaje typy i funkcje RPC.
 5. **Porównywalność branż**: zmiana PKD 2007 → 2025 w trakcie szeregu czasowego. Agregaty liczone wg kodu przeważającego na koniec roku; like-for-like ogranicza zniekształcenia.
