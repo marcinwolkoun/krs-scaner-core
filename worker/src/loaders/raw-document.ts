@@ -4,7 +4,9 @@ import type { Sql } from './db.js';
 /** Zapis surowej odpowiedzi w etl.raw_document (deduplikacja po SHA-256). Zwraca id. */
 export async function saveRawDocument(sql: Sql, raw: RawFetch, storagePath: string | null = null): Promise<string> {
   const isJson = raw.contentType.includes('json');
-  const payload = isJson && !storagePath ? JSON.parse(Buffer.from(raw.body).toString('utf8')) : null;
+  // RAW_DOCUMENT_PAYLOAD=none: zapisujemy tylko metadane i skrót (oszczędność miejsca w bazie, np. plan Free Supabase).
+  const keepPayload = process.env.RAW_DOCUMENT_PAYLOAD !== 'none';
+  const payload = keepPayload && isJson && !storagePath ? JSON.parse(Buffer.from(raw.body).toString('utf8')) : null;
   const [row] = await sql<{ id: string }[]>`
     insert into etl.raw_document (source, external_id, kind, fetched_at, content_sha256, content_type, size_bytes, storage_path, payload)
     values (${raw.source}, ${raw.externalId}, ${raw.kind}, ${raw.fetchedAt}, ${Buffer.from(raw.sha256, 'hex')},
