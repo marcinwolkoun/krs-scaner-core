@@ -45,35 +45,48 @@ const tracked = new Set(persons
   ? (await sql<{ krs: string }[]>`select krs from public.entity where krs is not null union select krs from etl.krs_queue`).map((r) => r.krs.trim())
   : []);
 let issues = 0, candidates = 0, queued = 0, personEvents = 0;
+// Serwer MSiG ogranicza przepustowość na połączenie (z runnerów GitHuba ~35 KB/s), więc kilka numerów naraz.
+const parallel = Math.max(1, Number(process.env.MSIG_PARALLEL ?? 1));
+type Meta = Awaited<ReturnType<typeof listIssues>>[number];
+async function processIssue(meta: Meta) {
+  const name = `${key}:${meta.id}`;
+  const personsName = `msig-persons:${meta.id}`;
+  const needPkd = !done.has(name), needPersons = persons && !done.has(personsName);
+  const pdf = join(dir, `${meta.id}.pdf`);
+  await writeFile(pdf, await downloadIssue(meta.id));
+  const text = await pdfToText(pdf, 'raw');
+  await rm(pdf, { force: true });
+  const hits = msigPkdHits(text, divisions);
+  for (const h of hits) tracked.add(h.krs);
+  const added = needPkd && hits.length ? await enqueue(sql, hits.map((h) => h.krs), reason, 2) : 0;
+  if (needPkd) await sql`insert into etl.backfill_cursor (name, position) values (${name}, ${hits.length})
+            on conflict (name) do update set position = excluded.position, updated_at = now()`;
+  let saved = 0;
+  if (needPersons) {
+    const parsed = parseMsigIssue(text);
+    saved = await saveMsigIssue(sql, meta, { ...parsed, events: parsed.events.filter((e) => tracked.has(e.krs)) });
+    await sql`insert into etl.backfill_cursor (name, position) values (${personsName}, ${saved})
+              on conflict (name) do update set position = excluded.position, updated_at = now()`;
+  }
+  issues++; candidates += hits.length; queued += added; personEvents += saved;
+  console.log(`${meta.number}: ${hits.length} spółek z PKD ${divisions.join(',')}, nowych w kolejce ${added}${needPersons ? `, zdarzeń osób ${saved}` : ''}`);
+}
 try {
-  for (let year = fromYear; year >= toYear && issues < maxIssues && Date.now() < deadline; year--) {
+  const todo: Meta[] = [];
+  for (let year = fromYear; year >= toYear && todo.length < maxIssues; year--) {
     for (const meta of (await listIssues(year)).sort((a, b) => b.id - a.id)) {
-      if (issues >= maxIssues || Date.now() >= deadline) break;
-      const name = `${key}:${meta.id}`;
-      const personsName = `msig-persons:${meta.id}`;
-      const needPkd = !done.has(name), needPersons = persons && !done.has(personsName);
-      if (!needPkd && !needPersons) continue;
-      const pdf = join(dir, 'n.pdf');
-      await writeFile(pdf, await downloadIssue(meta.id));
-      const text = await pdfToText(pdf, 'raw');
-      await rm(pdf, { force: true });
-      const hits = msigPkdHits(text, divisions);
-      for (const h of hits) tracked.add(h.krs);
-      const added = needPkd && hits.length ? await enqueue(sql, hits.map((h) => h.krs), reason, 2) : 0;
-      if (needPkd) await sql`insert into etl.backfill_cursor (name, position) values (${name}, ${hits.length})
-                on conflict (name) do update set position = excluded.position, updated_at = now()`;
-      let saved = 0;
-      if (needPersons) {
-        const parsed = parseMsigIssue(text);
-        saved = await saveMsigIssue(sql, meta, { ...parsed, events: parsed.events.filter((e) => tracked.has(e.krs)) });
-        await sql`insert into etl.backfill_cursor (name, position) values (${personsName}, ${saved})
-                  on conflict (name) do update set position = excluded.position, updated_at = now()`;
-      }
-      issues++; candidates += hits.length; queued += added; personEvents += saved;
-      console.log(`${meta.number}: ${hits.length} spółek z PKD ${divisions.join(',')}, nowych w kolejce ${added}${needPersons ? `, zdarzeń osób ${saved}` : ''}`);
-      await sleep(delay);
+      if (todo.length >= maxIssues) break;
+      if (!done.has(`${key}:${meta.id}`) || (persons && !done.has(`msig-persons:${meta.id}`))) todo.push(meta);
     }
   }
+  console.log(`do przejrzenia: ${todo.length} numerów, równolegle ${parallel}`);
+  const worker = async () => {
+    for (let meta = todo.shift(); meta && Date.now() < deadline; meta = todo.shift()) {
+      try { await processIssue(meta); } catch (e) { console.error(`${meta.number}: ${(e as Error).message}`); }
+      await sleep(delay);
+    }
+  };
+  await Promise.all(Array.from({ length: parallel }, worker));
 } finally {
   await rm(dir, { recursive: true, force: true });
   console.log({ issues, candidates, queued, personEvents, persons });
