@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/loaders/db.js';
 import { resolvePerson } from '../src/loaders/identity.js';
 import { revealPerson } from '../src/persons/reveal.js';
+import { discoverRange } from '../src/pipeline/krs-sync.js';
 
 const url = process.env.DATABASE_URL;
 process.env.PERSON_ID_PEPPER ??= 'test-pepper';
@@ -140,5 +141,16 @@ describe.skipIf(!url)('funkcje API i kolejka (Postgres)', () => {
     const [{ priority }] = await sql<[{ priority: number }]>`select priority from etl.krs_queue where krs = '0000000124'`;
     expect(priority).toBe(1);
     await sql`delete from etl.krs_queue where reason in ('test','biuletyn')`;
+  });
+
+  it('przejście po numerach KRS: kursor idzie dalej i pomija numery już w kolejce', async () => {
+    await sql`delete from etl.backfill_cursor where name = 'krs'`;
+    await sql`select etl.enqueue_krs(array['3'], 'biuletyn', 1::smallint)`;
+    expect(await discoverRange(sql, 5)).toEqual({ from: 1, to: 5, added: 4 });
+    expect(await discoverRange(sql, 5)).toEqual({ from: 6, to: 10, added: 5 });
+    const [{ prio }] = await sql<[{ prio: number }]>`select priority as prio from etl.krs_queue where krs = '0000000003'`;
+    expect(prio).toBe(1);
+    await sql`delete from etl.krs_queue where reason in ('zakres','biuletyn') and krs <= '0000000010'`;
+    await sql`delete from etl.backfill_cursor where name = 'krs'`;
   });
 });
