@@ -39,6 +39,17 @@ Deno.serve(async (req) => {
       const rows = await sql`select version::text, code, id from public.pkd_code`;
       return Response.json({ ok: true, rows });
     }
+    // Zamiana nazw zastępczych ("Grupa 62.0") na urzędowe; istniejących nazw urzędowych nie rusza.
+    if (body.action === 'pkd_rename' && Array.isArray(body.rows)) {
+      const res = await sql.unsafe(
+        `update public.pkd_code p set name = v.name
+           from jsonb_to_recordset(($1::text)::jsonb) as v(version text, code text, name text)
+          where p.version::text = v.version and p.code = v.code
+            and p.name ~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) ' and v.name !~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) '`,
+        [JSON.stringify(body.rows)],
+      );
+      return Response.json({ ok: true, renamed: res.count });
+    }
     if (body.action !== 'insert' || !TABLES.has(body.table) || !Array.isArray(body.rows)) {
       return new Response('bad request', { status: 400 });
     }

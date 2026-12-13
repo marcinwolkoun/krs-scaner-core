@@ -43,6 +43,12 @@ for (const level of ['section', 'division', 'group', 'class', 'subclass']) {
   const rows = await local`select * from pkd_code where level = ${level}::pkd_level`;
   await send('public.pkd_code', rows.map((r) => ({ ...r, parent_id: r.parent_id == null ? null : remote.get(keyOf.get(r.parent_id)!) ?? null })));
 }
+// Nazwy urzędowe w miejsce zastępczych ("Grupa 62.0"); funkcja nie rusza nazw już urzędowych.
+{
+  const names = await local`select version::text as version, code, name from pkd_code where name !~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) '`;
+  const r = await call({ action: 'pkd_rename', rows: names });
+  console.log(`pkd_code: zastąpiono nazw zastępczych ${r.renamed}`);
+}
 const remote = await pkdMap();
 const mapPkd = (id: number | null) => id == null ? null : remote.get(keyOf.get(id)!) ?? null;
 
