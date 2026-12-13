@@ -5,6 +5,12 @@ import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
 type J = Record<string, any>;
+/** Kod pocztowy w formacie 00-000; zagraniczne i nietypowe (dłuższe niż 6 znaków) pomijamy. */
+const polishPostalCode = (v: string | null): string | null => {
+  if (!v) return null;
+  const m = v.replace(/\s+/g, '').match(/^(\d{2})-?(\d{3})$/);
+  return m ? `${m[1]}-${m[2]}` : null;
+};
 const arr = (v: unknown): J[] => (Array.isArray(v) ? v : v ? [v as J] : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : typeof v === 'number' ? String(v) : null);
 
@@ -175,7 +181,7 @@ export function mapOdpis(json: J): KrsExtract {
         voivodeship: str(siedziba.wojewodztwo)?.toLowerCase() ?? null,
         county: str(siedziba.powiat), municipality: str(siedziba.gmina),
         city: str(adres.miejscowosc) ?? str(siedziba.miejscowosc),
-        postalCode: str(adres.kodPocztowy), street: str(adres.ulica),
+        postalCode: polishPostalCode(str(adres.kodPocztowy)), street: str(adres.ulica),
         buildingNo: str(adres.nrDomu), unitNo: str(adres.nrLokalu),
         terytVoiv: terytOfVoivodeship(str(siedziba.wojewodztwo)),
         country: str(adres.kraj) ?? 'POLSKA',

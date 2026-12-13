@@ -1,7 +1,8 @@
 # Codzienny cykl workera ETL (KRS, MSiG, Biała Lista VAT, agregaty PKD) na bazie Supabase.
 # Dostęp do bazy bez stałego hasła: token OIDC GitHuba -> funkcja Supabase etl-credentials
 # -> rola etl_worker z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
-# Wyniki kroków zapisują się w etl.run.
+# Wyniki kroków zapisują się w etl.run. Limit 2500 odpisów ≈ 45 min (≈1350 z 2000 darmowych minut
+# miesięcznie w prywatnym repo).
 name: Codzienny cykl ETL
 
 on:

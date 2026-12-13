@@ -80,6 +80,8 @@ export function withPolicies<Q, C>(connector: Connector<Q, C>, deps: PolicyDeps)
       } catch (e) {
         lastErr = e;
         if (e instanceof QuotaExceededError) throw e;
+        // 404 to poprawna odpowiedź ("nie ma takiego zasobu"), nie awaria źródła: nie liczy się do breakera.
+        if (e instanceof HttpError && e.status === 404) { consecutiveFailures = 0; throw e; }
         const status = e instanceof HttpError ? e.status : 'network';
         if (!retry.retryOn(status) || attempt === retry.attempts) break;
         const backoff = (e instanceof HttpError && e.retryAfterMs) || retry.baseDelayMs * 2 ** (attempt - 1) * (0.5 + Math.random());
