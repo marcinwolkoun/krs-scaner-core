@@ -22,10 +22,11 @@ describe('mapper odpisu KRS', () => {
       registeredAt: '2015-03-05', shareCapital: 50000,
     });
     expect(x.entity.address).toMatchObject({ voivodeship: 'mazowieckie', terytVoiv: '14', postalCode: '00-001' });
-    expect(x.entity.pkd).toEqual([
+    expect(x.entity.pkd?.map(({ name: _n, ...p }) => p)).toEqual([
       { version: '2007', code: '62.01.Z', isPrimary: true },
       { version: '2007', code: '62.02.Z', isPrimary: false },
     ]);
+    expect(x.entity.pkd?.[0]?.name).toBeTruthy(); // oficjalna nazwa z odpisu zasila słownik PKD
   });
   it('mapuje wspólników z udziałem procentowym (osoba i spółka)', () => {
     const sh = x.relationships.filter((r) => r.role === 'shareholder');

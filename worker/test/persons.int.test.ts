@@ -113,3 +113,32 @@ describe.skipIf(!url)('MSiG: zdarzenia osób i ujawnianie (Postgres)', () => {
     expect(p).toEqual({ last_name: 'Zielińska-Nowak', has_hmac: true });
   });
 });
+
+describe.skipIf(!url)('funkcje API i kolejka (Postgres)', () => {
+  const sql = url ? connect(url) : (null as never);
+  afterAll(async () => { await sql?.end(); });
+  const asAnon = <T>(fn: (tx: typeof sql) => Promise<T>) =>
+    sql.begin(async (tx) => { await tx`set local role anon`; return fn(tx as unknown as typeof sql); }) as Promise<T>;
+
+  it('profil spółki, porównanie, wycena i kanał zmian działają dla anon', async () => {
+    const [{ p }] = await asAnon((tx) => tx<[{ p: Record<string, any> }]>`select public.company_profile('99900001') as p`);
+    expect(p.entity.krs).toBe('0099900001');
+    expect(p.seo.indexable).toBe(true);
+    expect(p.financials.length).toBeGreaterThan(2);
+    const [{ c }] = await asAnon((tx) => tx<[{ c: Record<string, any> }]>`select public.peer_comparison(id) as c from public.entity where krs = '0099900001'`);
+    expect(c.peers.length).toBeGreaterThan(0);
+    const [{ v }] = await asAnon((tx) => tx<[{ v: Record<string, any> }]>`select public.valuation_inputs(id) as v from public.entity where krs = '0099900001'`);
+    expect(v.base_year).toBeGreaterThan(2020);
+    expect(v.sector_multiples.ev_ebitda).toBeGreaterThan(0);
+    const ch = await asAnon((tx) => tx`select * from public.recent_changes(5)`);
+    expect(ch.length).toBeGreaterThan(0);
+  });
+  it('kolejka KRS: deduplikacja i podbicie priorytetu', async () => {
+    const [{ a }] = await sql<[{ a: number }]>`select etl.enqueue_krs(array['123','0000000123','124'], 'test', 5::smallint) as a`;
+    expect(a).toBe(2);
+    await sql`select etl.enqueue_krs(array['124'], 'biuletyn', 1::smallint)`;
+    const [{ priority }] = await sql<[{ priority: number }]>`select priority from etl.krs_queue where krs = '0000000124'`;
+    expect(priority).toBe(1);
+    await sql`delete from etl.krs_queue where reason in ('test','biuletyn')`;
+  });
+});

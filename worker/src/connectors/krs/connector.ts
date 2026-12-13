@@ -40,6 +40,8 @@ export const krsConnector: Connector<KrsQuery, KrsExtract> = {
     for (const rejestr of ['P', 'S']) {
       try {
         const { body } = await httpGet(`${KRS_BASE_URL}/${path}/${krs}?rejestr=${rejestr}&format=json`, { signal: ctx.signal });
+        // 204 bez treści: brak odpisu w tym rejestrze (np. podmiot wykreślony) – traktujemy jak 404
+        if (body.length === 0) throw new HttpError(404, `Brak odpisu ${krs} (rejestr ${rejestr})`);
         return [{
           source: 'krs', kind: q.kind === 'pelny' ? 'odpis_pelny' : 'odpis_aktualny', externalId: krs,
           contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false,

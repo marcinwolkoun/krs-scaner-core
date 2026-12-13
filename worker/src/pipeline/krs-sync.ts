@@ -1,0 +1,100 @@
+/**
+ * Masowe zasilanie spółkami z oficjalnego API KRS.
+ *  1. odkrywanie numerów: biuletyn zmian (GET /api/krs/Biuletyn/{data}), archiwum MSiG, spółki-matki,
+ *  2. przetwarzanie kolejki: odpis aktualny -> loadKrsExtract (z polityką rate limit / retry konektora).
+ * Tempo: domyślnie 2 zapytania/s (rateLimit konektora); 10 000 spółek ~ 1,5 h.
+ */
+import type { Sql } from '../loaders/db.js';
+import { httpGet, HttpError } from '../connectors/core/http.js';
+import { KRS_BASE_URL } from '../connectors/krs/connector.js';
+import type { withPolicies } from '../connectors/core/with-policies.js';
+import type { KrsQuery } from '../connectors/krs/connector.js';
+import type { KrsExtract } from '../connectors/core/canonical.js';
+import type { ConnectorMode } from '../connectors/core/types.js';
+import { loadKrsExtract } from '../loaders/krs-loader.js';
+import { saveRawDocument } from '../loaders/raw-document.js';
+
+type KrsApi = ReturnType<typeof withPolicies<KrsQuery, KrsExtract>>;
+
+/** Lista numerów KRS zmienionych danego dnia (bez duplikatów, 10 cyfr). */
+export async function fetchBulletin(date: string): Promise<string[]> {
+  const { body } = await httpGet(`${KRS_BASE_URL}/Biuletyn/${date}`);
+  const list = JSON.parse(Buffer.from(body).toString('utf8')) as string[];
+  return [...new Set(list.map((n) => String(n).padStart(10, '0')))];
+}
+
+export const isoDays = (from: string, to: string): string[] => {
+  const out: string[] = [];
+  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
+  return out;
+};
+
+export async function enqueue(sql: Sql, numbers: string[], reason: string, priority: number): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < numbers.length; i += 5000) {
+    const [r] = await sql<[{ n: number }]>`select etl.enqueue_krs(${numbers.slice(i, i + 5000)}::text[], ${reason}, ${priority}::smallint) as n`;
+    n += r!.n;
+  }
+  return n;
+}
+
+export async function discoverFromBulletin(sql: Sql, dates: string[], log = console.log) {
+  let total = 0;
+  for (const d of dates) {
+    const list = await fetchBulletin(d);
+    total += await enqueue(sql, list, `biuletyn ${d}`, 1);
+    log(`biuletyn ${d}: ${list.length} numerów`);
+  }
+  return total;
+}
+
+export async function discoverFromMsig(sql: Sql) {
+  const rows = await sql<{ krs: string }[]>`select distinct krs from etl.msig_person_event`;
+  return enqueue(sql, rows.map((r) => r.krs), 'msig', 5);
+}
+
+/** Spółki-matki i inni wspólnicy z numerem KRS, których jeszcze nie ma w bazie. */
+export async function discoverFromHolders(sql: Sql) {
+  const rows = await sql<{ krs: string }[]>`
+    select distinct e.krs from public.entity e
+    join public.relationship r on r.holder_entity_id = e.id
+    where e.krs is not null and not exists (select 1 from etl.raw_document d where d.source = 'krs' and d.external_id = e.krs)`;
+  return enqueue(sql, rows.map((r) => r.krs), 'wspólnik', 3);
+}
+
+export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
+
+export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; log?: (m: string) => void }): Promise<ProcessStats> {
+  const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
+  const batch = await sql<{ krs: string }[]>`
+    update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
+    where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
+                  order by priority, next_due_at limit ${opts.limit} for update skip locked)
+    returning krs`;
+  const work = [...batch];
+  const worker = async () => {
+    for (let item = work.shift(); item; item = work.shift()) {
+      try {
+        const { raws, mapped } = await api.fetchAndMap({ krs: item.krs }, { mode: opts.mode, runId: 0 });
+        await saveRawDocument(sql, raws[0]!);
+        // równoległe zapisy mogą trafić na zakleszczenie (wspólny wspólnik, nowy kod PKD): jedna ponowna próba
+        const r = await loadKrsExtract(sql, mapped[0]!, { source: 'krs' }).catch((e: { code?: string }) => {
+          if (e.code === '40P01' || e.code === '23505') return loadKrsExtract(sql, mapped[0]!, { source: 'krs' });
+          throw e;
+        });
+        stats.ok++; stats.relationships += r.relationshipsAdded;
+        await sql`update etl.krs_queue set done_at = now(), last_error = null where krs = ${item.krs}`;
+      } catch (e) {
+        const notFound = e instanceof HttpError && e.status === 404;
+        if (notFound) stats.notFound++; else stats.failed++;
+        await sql`update etl.krs_queue set last_error = ${String((e as Error).message).slice(0, 500)},
+                    done_at = ${notFound ? sql`now()` : null},
+                    next_due_at = now() + make_interval(mins => least(24 * 60, 15 * power(2, attempts)::int))
+                  where krs = ${item.krs}`;
+        opts.log?.(`${item.krs}: ${(e as Error).message}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: opts.concurrency ?? 2 }, worker));
+  return stats;
+}

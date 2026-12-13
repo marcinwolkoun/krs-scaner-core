@@ -16,7 +16,10 @@
     "seo:sitemaps": "tsx src/cli/sitemaps.ts",
     "persons:signers": "tsx src/cli/signers.ts",
     "persons:krs-pdf": "tsx src/cli/krs-pdf.ts",
-    "msig": "tsx src/cli/msig.ts"
+    "msig": "tsx src/cli/msig.ts",
+    "regon": "tsx src/cli/regon.ts",
+    "krs:sync": "tsx src/cli/krs-sync.ts",
+    "daily": "tsx src/cli/daily.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

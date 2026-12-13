@@ -101,10 +101,10 @@ export function mapOdpis(json: J): KrsExtract {
     return dz && kl && pod ? `${dz}.${kl}.${pod}` : null;
   };
   for (const p of arr(d3?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci)) {
-    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: true });
+    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: true, name: str(p.opis) });
   }
   for (const p of arr(d3?.przedmiotDzialalnosci?.przedmiotPozostalejDzialalnosci)) {
-    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: false });
+    const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: false, name: str(p.opis) });
   }
   // PKD 2025: kod 2025 rozpoznajemy po formacie (spółki aktualizują wpisy do 31.12.2026);
   // dokładną wersję klasyfikacji rozstrzyga loader na podstawie słownika i daty wpisu.
