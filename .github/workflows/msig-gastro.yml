@@ -15,7 +15,7 @@ on:
     paths: ['.github/workflows/msig-gastro.yml']
 
 concurrency:
-  group: etl-daily
+  group: etl-msig
   cancel-in-progress: false
 
 permissions:
@@ -33,6 +33,7 @@ jobs:
       DB_POOL: '2'
       MSIG_DELAY_MS: '1500'
       MSIG_MAX_MINUTES: '100'
+      MSIG_PARALLEL: '4'
     steps:
       - name: Dostęp do bazy
         working-directory: .
