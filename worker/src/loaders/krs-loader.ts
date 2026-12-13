@@ -6,7 +6,7 @@
 import type { CanonicalRelationship, KrsExtract } from '../connectors/core/canonical.js';
 import type { Sql } from './db.js';
 import { resolvePerson } from './identity.js';
-import { ensurePkd2007 } from './pkd-dictionary.js';
+import { ensurePkd } from './pkd-dictionary.js';
 
 export interface LoadResult { entityId: string; created: boolean; relationshipsAdded: number; relationshipsClosed: number; warnings: string[] }
 
@@ -41,8 +41,8 @@ export async function upsertEntity(sql: Sql, e: KrsExtract['entity'], source: 'k
     // kody spoza słownika: uzupełniamy słownik z oficjalnej nazwy z odpisu
     for (const p of e.pkd) {
       const k = `${p.version}:${p.code}`;
-      if (!byKey.has(k) && p.version === '2007') {
-        const pid = await ensurePkd2007(sql, p.code, p.name);
+      if (!byKey.has(k) && (p.version === '2007' || p.version === '2025')) {
+        const pid = await ensurePkd(sql, p.version, p.code, p.name);
         if (pid) byKey.set(k, pid);
       }
     }

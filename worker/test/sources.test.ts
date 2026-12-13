@@ -1,3 +1,4 @@
+import { PKD2007, detectPkdVersion, sectionOf } from '../src/loaders/pkd-dictionary.js';
 import { describe, expect, it } from 'vitest';
 import { envelope, mapLegalPerson, pkdDotted, resultOf, rowsOf, BirClient } from '../src/connectors/regon/bir.js';
 import { sectionOf2007 } from '../src/loaders/pkd-dictionary.js';
@@ -66,5 +67,32 @@ describe('PKD i biuletyn', () => {
   });
   it('zakres dat biuletynu', () => {
     expect(isoDays('2026-12-30', '2027-01-02')).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+});
+
+describe('wersja PKD z odpisu', () => {
+  it('lista z samymi kodami PKD 2007 zostaje w 2007', () => {
+    expect(detectPkdVersion(['62.01.Z', '47.91.Z'])).toBe('2007');
+  });
+  it('jeden kod spoza PKD 2007 przełącza całą listę na 2025', () => {
+    expect(detectPkdVersion(['62.10.B', '72.10.Z', '01.11.Z'])).toBe('2025');
+  });
+  it('stare kody PKD 2004 spoza obu słowników nie przełączają listy', () => {
+    expect(detectPkdVersion(['51.70.A', '74.84.B', '62.01.Z'])).toBe('2007');
+  });
+  it('sekcje PKD 2025 różnią się od 2007 od działu 61', () => {
+    expect(sectionOf('2007', '62')).toBe('J');
+    expect(sectionOf('2025', '62')).toBe('K');
+    expect(sectionOf('2025', '46')).toBe('G');
+  });
+  it('słownik PKD 2007 ma pełną strukturę', () => {
+    const n = (l: string) => PKD2007.filter((e) => e.level === l).length;
+    expect([n('section'), n('division'), n('group'), n('class')]).toEqual([21, 88, 272, 615]);
+  });
+});
+
+describe('stare kody PKD 2004', () => {
+  it('dział 45 z PKD 2004 nie przełącza listy na 2025', () => {
+    expect(detectPkdVersion(['45.21.A', '41.20.Z'])).toBe('2007');
   });
 });

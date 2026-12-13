@@ -19,7 +19,9 @@
     "msig": "tsx src/cli/msig.ts",
     "regon": "tsx src/cli/regon.ts",
     "krs:sync": "tsx src/cli/krs-sync.ts",
-    "daily": "tsx src/cli/daily.ts"
+    "daily": "tsx src/cli/daily.ts",
+    "push:supabase": "tsx src/cli/push-supabase.ts",
+    "pkd:import": "tsx src/cli/pkd-import.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

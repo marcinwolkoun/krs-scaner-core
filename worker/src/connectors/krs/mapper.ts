@@ -1,5 +1,6 @@
 /** Odpis aktualny KRS (JSON) -> KrsExtract. Mapper jest tolerancyjny na brakujące sekcje. */
 import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, LegalForm, RelationRole } from '../core/canonical.js';
+import { detectPkdVersion } from '../../loaders/pkd-dictionary.js';
 import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
@@ -106,6 +107,9 @@ export function mapOdpis(json: J): KrsExtract {
   for (const p of arr(d3?.przedmiotDzialalnosci?.przedmiotPozostalejDzialalnosci)) {
     const c = pkdCode(p); if (c) pkd.push({ version: '2007', code: c, isPrimary: false, name: str(p.opis) });
   }
+  // Wersja PKD dla całej listy: kod spoza PKD 2007 oznacza listę w PKD 2025.
+  const pkdVersion = detectPkdVersion(pkd.map((p) => p.code));
+  for (const p of pkd) p.version = pkdVersion;
   // PKD 2025: kod 2025 rozpoznajemy po formacie (spółki aktualizują wpisy do 31.12.2026);
   // dokładną wersję klasyfikacji rozstrzyga loader na podstawie słownika i daty wpisu.
 
