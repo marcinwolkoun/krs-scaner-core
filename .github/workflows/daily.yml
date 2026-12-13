@@ -34,7 +34,6 @@ jobs:
         working-directory: worker
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      PERSON_ID_PEPPER: ${{ secrets.PERSON_ID_PEPPER }}
       CONNECTOR_KRS_MODE: live
       CONNECTOR_VAT_WHITELIST_MODE: live
       DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '2500' }}
@@ -54,6 +53,8 @@ jobs:
           RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
             https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
           PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"; DBUSER=$(jq -r .user <<<"$RESP")
+          PEPPER=$(jq -r '.pepper // empty' <<<"$RESP")
+          if [ -n "$PEPPER" ]; then echo "::add-mask::$PEPPER"; echo "PERSON_ID_PEPPER=$PEPPER" >> "$GITHUB_ENV"; fi
           for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
             URL="postgresql://$DBUSER.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
             if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then

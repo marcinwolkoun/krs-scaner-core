@@ -6,7 +6,10 @@
 //    ważnym 2 godziny i zwraca je tylko temu wywołaniu. Osobna rola na przebieg, bo pooler
 //    Supabase (Supavisor) zapamiętuje hasło roli i zmiana hasła tej samej roli blokuje logowanie.
 //    Przy każdym wydaniu usuwane są role etl_run_* po terminie ważności.
-// Każde wydanie zapisuje się w etl.run (job "credentials.issue"), bez hasła.
+// 4. Zwraca też sekret PERSON_ID_PEPPER (HMAC numerów PESEL z archiwum MSiG). Sekret leży w Supabase
+//    Vault (nazwa person_id_pepper); funkcja tworzy go losowo przy pierwszym użyciu, więc nikt go nie
+//    zna ani nie wpisuje. Role ETL nie mają dostępu do Vault. Utrata sekretu = nowe HMAC nie pasują do starych.
+// Każde wydanie zapisuje się w etl.run (job "credentials.issue"), bez hasła i bez sekretu.
 // Wyłączenie: alter role etl_worker nologin; (funkcja wtedy odmawia), albo usunięcie tej funkcji.
 import postgres from 'npm:postgres@3.4.5';
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
@@ -49,5 +52,18 @@ Deno.serve(async (req) => {
   await sql.unsafe(`create role ${user} login bypassrls connection limit 10 password '${password}' valid until '${validUntil}' in role etl_worker`);
   await sql`insert into etl.run (job, finished_at, status, stats)
     values ('credentials.issue', now(), 'ok', ${sql.json({ user, workflow: claims.workflow, run_id: claims.run_id, sha: claims.sha, event: claims.event_name, valid_until: validUntil })})`;
-  return Response.json({ user, password, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil });
+  const pepper = await personPepper();
+  return Response.json({ user, password, pepper, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil });
 });
+
+async function personPepper(): Promise<string> {
+  const read = () => sql<{ v: string }[]>`select decrypted_secret as v from vault.decrypted_secrets where name = 'person_id_pepper'`;
+  const [hit] = await read();
+  if (hit) return hit.v;
+  const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    await sql`select vault.create_secret(${fresh}, 'person_id_pepper', 'HMAC PESEL z archiwum MSiG (KRS Scaner)')`;
+  } catch { /* równoległe utworzenie: bierzemy istniejący */ }
+  const [row] = await read();
+  return row!.v;
+}
