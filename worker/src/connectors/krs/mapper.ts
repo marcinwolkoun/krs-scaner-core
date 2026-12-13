@@ -28,7 +28,9 @@ export function legalFormOf(s: string | null): LegalForm {
 }
 
 function personOf(p: J): CanonicalPerson | null {
-  const last = str(p?.nazwisko?.nazwiskoICzlon) ?? str(p?.nazwisko);
+  const last1 = str(p?.nazwisko?.nazwiskoICzlon) ?? str(p?.nazwisko);
+  const last2 = str(p?.nazwisko?.nazwiskoIICzlon);
+  const last = last1 && last2 ? `${last1}-${last2}` : last1; // nazwisko dwuczłonowe
   const first = str(p?.imiona?.imie) ?? str(p?.imiona);
   if (!last || !first) return null;
   const pesel = str(p?.identyfikator?.pesel);

@@ -368,7 +368,7 @@ addRel({ target_entity_id: crossTarget.id, holder_entity_id: holdings[0]!.id, ro
 out.push('\n-- Osoby (fikcyjne; identity_key bez PESEL)');
 insert('public.person', people.map((p) => ({
   id: p.id, first_name: p.first, second_names: null, last_name: p.last,
-  identity_key: `${p.first.toLowerCase()}||${p.last.toLowerCase()}|mock`, identity_confidence: 1, citizenship: 'PL',
+  identity_key: `${p.first.toLowerCase()}||${p.last.toLowerCase()}|mock`, identity_confidence: 1, citizenship: 'PL', data_origin: 'mock',
 })));
 out.push('\n-- Powiązania osobowo-kapitałowe');
 insert('public.relationship', rel);
