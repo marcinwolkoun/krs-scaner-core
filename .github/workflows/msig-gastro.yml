@@ -1,14 +1,14 @@
 # Wznawialne przejście po archiwum MSiG 2010–2025: spółki z PKD 56 (gastronomia)
-# trafiają do kolejki odpisów KRS z priorytetem 2, przed pozostałymi branżami.
+# trafiają do kolejki odpisów KRS z priorytetem 0, przed biuletynem i resztą.
 # Dostęp do bazy jak w daily.yml (OIDC -> etl-credentials -> etl_worker). Postęp per numer MSiG
 # w etl.backfill_cursor, więc ponowne uruchomienie kontynuuje od miejsca przerwania.
 name: Gastronomia z archiwum MSiG
 
-# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); dwa przebiegi dziennie
+# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); jeden przebieg dziennie (budżet minut Actions w prywatnym repo)
 # kończą archiwum w ok. 2 dni, potem każdy przebieg kończy się po ~1 min (wszystko zrobione).
 on:
   schedule:
-    - cron: '0 7,15 * * *'
+    - cron: '0 7 * * *'
   workflow_dispatch:
   push:
     branches: [main]
