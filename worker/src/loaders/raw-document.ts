@@ -7,6 +7,8 @@ export async function saveRawDocument(sql: Sql, raw: RawFetch, storagePath: stri
   // RAW_DOCUMENT_PAYLOAD=none: zapisujemy tylko metadane i skrót (oszczędność miejsca w bazie, np. plan Free Supabase).
   const keepPayload = process.env.RAW_DOCUMENT_PAYLOAD !== 'none';
   const payload = keepPayload && isJson && !storagePath ? JSON.parse(Buffer.from(raw.body).toString('utf8')) : null;
+  // Bez treści i bez pliku: znacznik "omitted:" spełnia warunek raw_doc_has_body i mówi, że treści nie zachowano.
+  if (!keepPayload && !storagePath) storagePath = `omitted:${raw.source}/${raw.kind}/${raw.externalId}`;
   const [row] = await sql<{ id: string }[]>`
     insert into etl.raw_document (source, external_id, kind, fetched_at, content_sha256, content_type, size_bytes, storage_path, payload)
     values (${raw.source}, ${raw.externalId}, ${raw.kind}, ${raw.fetchedAt}, ${Buffer.from(raw.sha256, 'hex')},
