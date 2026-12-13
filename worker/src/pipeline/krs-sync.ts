@@ -7,7 +7,7 @@
 import type { Sql } from '../loaders/db.js';
 import { httpGet, HttpError } from '../connectors/core/http.js';
 import { KRS_BASE_URL } from '../connectors/krs/connector.js';
-import type { withPolicies } from '../connectors/core/with-policies.js';
+import { CircuitOpenError, type withPolicies } from '../connectors/core/with-policies.js';
 import type { KrsQuery } from '../connectors/krs/connector.js';
 import type { KrsExtract } from '../connectors/core/canonical.js';
 import type { ConnectorMode } from '../connectors/core/types.js';
@@ -62,6 +62,13 @@ export async function discoverFromHolders(sql: Sql) {
   return enqueue(sql, rows.map((r) => r.krs), 'wspólnik', 3);
 }
 
+/** Zwraca do kolejki pozycje, których nie przetworzono (bez zwiększania licznika prób). */
+async function releaseUnprocessed(sql: Sql, items: { krs: string }[]) {
+  if (!items.length) return;
+  await sql`update etl.krs_queue set attempts = greatest(attempts - 1, 0), next_due_at = now()
+            where krs in ${sql(items.map((i) => i.krs))}`;
+}
+
 export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
 
 export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; log?: (m: string) => void }): Promise<ProcessStats> {
@@ -72,6 +79,7 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
                   order by priority, next_due_at limit ${opts.limit} for update skip locked)
     returning krs`;
   const work = [...batch];
+  let breakerWaits = 0;
   const worker = async () => {
     for (let item = work.shift(); item; item = work.shift()) {
       try {
@@ -85,6 +93,14 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
         stats.ok++; stats.relationships += r.relationshipsAdded;
         await sql`update etl.krs_queue set done_at = now(), last_error = null where krs = ${item.krs}`;
       } catch (e) {
+        // Źródło chwilowo niedostępne (breaker): czekamy zamiast oznaczać kolejne pozycje jako błędne.
+        if (e instanceof CircuitOpenError) {
+          if (++breakerWaits > 6) { await releaseUnprocessed(sql, [item, ...work.splice(0)]); return; }
+          opts.log?.(`${(e as Error).message}; czekam 60 s`);
+          work.unshift(item);
+          await new Promise((r) => setTimeout(r, 60_000));
+          continue;
+        }
         const notFound = e instanceof HttpError && e.status === 404;
         if (notFound) stats.notFound++; else stats.failed++;
         await sql`update etl.krs_queue set last_error = ${String((e as Error).message).slice(0, 500)},
