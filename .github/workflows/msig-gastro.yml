@@ -1,0 +1,62 @@
+# Wznawialne przejście po archiwum MSiG 2010–2025: spółki z PKD 56 (gastronomia)
+# trafiają do kolejki odpisów KRS z priorytetem 2, przed pozostałymi branżami.
+# Dostęp do bazy jak w daily.yml (OIDC -> etl-credentials -> etl_worker). Postęp per numer MSiG
+# w etl.backfill_cursor, więc ponowne uruchomienie kontynuuje od miejsca przerwania.
+name: Gastronomia z archiwum MSiG
+
+# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); dwa przebiegi dziennie
+# kończą archiwum w ok. 2 dni, potem każdy przebieg kończy się po ~1 min (wszystko zrobione).
+on:
+  schedule:
+    - cron: '0 7,15 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/msig-gastro.yml']
+
+concurrency:
+  group: etl-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      DB_POOL: '2'
+      MSIG_DELAY_MS: '1500'
+      MSIG_MAX_MINUTES: '100'
+    steps:
+      - name: Dostęp do bazy
+        working-directory: .
+        run: |
+          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=krs-scaner-etl" | jq -r .value)
+          RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
+            https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
+          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"
+          for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
+            URL="postgresql://etl_worker.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
+            if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$URL"; echo "DATABASE_URL=$URL" >> "$GITHUB_ENV"; exit 0
+            fi
+          done
+          echo "::error::Nie udało się połączyć z bazą."; exit 1
+      - run: sudo apt-get install -y --no-install-recommends poppler-utils >/dev/null
+        working-directory: .
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - name: Przegląd MSiG (PKD 56)
+        run: npm run msig:pkd -- --division 56 --from-year 2025 --to-year 2010
