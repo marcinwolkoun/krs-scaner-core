@@ -4,11 +4,11 @@
 # w etl.backfill_cursor, więc ponowne uruchomienie kontynuuje od miejsca przerwania.
 name: Gastronomia z archiwum MSiG
 
-# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); jeden przebieg dziennie (budżet minut Actions w prywatnym repo)
-# kończą archiwum w ok. 2 dni, potem każdy przebieg kończy się po ~1 min (wszystko zrobione).
+# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); 4 przebiegi dziennie (repo publiczne: minuty Actions bez limitu)
+# Po przejrzeniu całego archiwum każdy przebieg kończy się po ~1 min.
 on:
   schedule:
-    - cron: '0 7 * * *'
+    - cron: '0 1,7,13,19 * * *'
   workflow_dispatch:
   push:
     branches: [main]

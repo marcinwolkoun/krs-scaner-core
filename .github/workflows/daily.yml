@@ -1,13 +1,13 @@
 # Codzienny cykl workera ETL (KRS, MSiG, Biała Lista VAT, agregaty PKD) na bazie Supabase.
 # Dostęp do bazy bez stałego hasła: token OIDC GitHuba -> funkcja Supabase etl-credentials
 # -> rola etl_run_<przebieg> (członek etl_worker) z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
-# Wyniki kroków zapisują się w etl.run. Limit 2500 odpisów ≈ 45 min (≈1350 z 2000 darmowych minut
-# miesięcznie w prywatnym repo).
+# Wyniki kroków zapisują się w etl.run. Kolejka KRS do 40 min (~2000 odpisów), 3 przebiegi dziennie
+# (repo publiczne: minuty Actions bez limitu).
 name: Codzienny cykl ETL
 
 on:
   schedule:
-    - cron: '15 3 * * *' # 04:15 czasu polskiego zimą, 05:15 latem
+    - cron: '15 3,11,19 * * *' # 04:15, 12:15, 20:15 czasu polskiego zimą
   workflow_dispatch:
     inputs:
       krs_limit:
@@ -75,4 +75,7 @@ jobs:
         if: steps.guard.outputs.run == 'true'
       - name: Codzienny przebieg
         if: steps.guard.outputs.run == 'true'
-        run: npm run daily -- --skip seo
+        run: |
+          # Biała lista VAT ma dzienny limit zapytań: sprawdzamy tylko w nocnym przebiegu (przed 6:00 UTC).
+          if [ "$(date -u +%H)" -ge 6 ] && [ "${{ github.event_name }}" = "schedule" ]; then export VAT_WHITELIST_DAILY_QUOTA=0; fi
+          npm run daily -- --skip seo
