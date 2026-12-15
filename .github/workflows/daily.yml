@@ -79,3 +79,8 @@ jobs:
           # Biała lista VAT ma dzienny limit zapytań: sprawdzamy tylko w nocnym przebiegu (przed 6:00 UTC).
           if [ "$(date -u +%H)" -ge 6 ] && [ "${{ github.event_name }}" = "schedule" ]; then export VAT_WHITELIST_DAILY_QUOTA=0; fi
           npm run daily -- --skip seo
+      - name: Odświeżenie migawki dla strony
+        # Strona czyta wszystkie dane jednym zapytaniem public.web_snapshot() z gotowego JSON-a;
+        # przebudowujemy go po każdym przebiegu (także nieudanym, bo część danych mogła już wejść).
+        if: always() && steps.guard.outputs.run == 'true'
+        run: psql "$DATABASE_URL" -Atc 'select public.refresh_web_snapshot()'
