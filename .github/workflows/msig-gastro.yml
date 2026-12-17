@@ -30,7 +30,7 @@ jobs:
       run:
         working-directory: worker
     env:
-      DB_POOL: '2'
+      DB_POOL: '6'
       MSIG_DELAY_MS: '1500'
       MSIG_MAX_MINUTES: '100'
       MSIG_PARALLEL: '4'
