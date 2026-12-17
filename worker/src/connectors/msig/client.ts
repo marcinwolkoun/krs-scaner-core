@@ -22,9 +22,13 @@ export async function downloadIssue(id: number, attempts = 2): Promise<Buffer> {
   const timeoutMs = Number(process.env.MSIG_DOWNLOAD_TIMEOUT_MS ?? 8 * 60_000);
   for (let i = 1; ; i++) {
     try {
-      const res = await fetch(`${BASE}/api/Monitor/Download?id=${id}&fileId=true`, {
-        headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(timeoutMs),
-      });
+      // MSIG_PROXY_URL: pośrednik we Frankfurcie (funkcja msig-proxy), bo z runnerów GitHuba serwer MSiG jest bardzo wolny.
+      const proxy = process.env.MSIG_PROXY_URL;
+      const res = proxy
+        ? await fetch(`${proxy}?id=${id}`, { headers: { 'x-proxy-key': process.env.MSIG_PROXY_KEY ?? '' }, signal: AbortSignal.timeout(timeoutMs) })
+        : await fetch(`${BASE}/api/Monitor/Download?id=${id}&fileId=true`, {
+          headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(timeoutMs),
+        });
       if (!res.ok) throw new Error(`MSiG Download ${id}: HTTP ${res.status}`);
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error(`MSiG Download ${id}: odpowiedź nie jest PDF`);
