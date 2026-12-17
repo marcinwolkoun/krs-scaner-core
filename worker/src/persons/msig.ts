@@ -57,15 +57,20 @@ export function krsSection(raw: string): string | null {
   const end = body.search(/^Cena brutto:/m);
   if (end >= 0) body = body.slice(0, end);
   const lines = body.split('\n').map((l) => l.trim()).filter((l) => l && !HEADER_RES.some((re) => re.test(l)));
-  let out = '';
+  // Sklejanie linii; testy dotyczą tylko końca poprzedniej linii (wcześniej regex po całym tekście = O(n²),
+  // duże numery MSiG przetwarzały się dziesiątki minut).
+  const letterDash = new RegExp(`[${UP}a-ząćęłńóśźż]-$`);
+  const letterStart = new RegExp(`^[${UP}a-ząćęłńóśźż]`);
+  const parts: string[] = [];
   for (const l of lines) {
-    if (out.endsWith('-') && new RegExp(`[${UP}a-ząćęłńóśźż]-$`).test(out) && new RegExp(`^[${UP}a-ząćęłńóśźż]`).test(l)) {
-      out = out.slice(0, -1) + SH + l;
+    const prev = parts.at(-1);
+    if (prev !== undefined && prev.endsWith('-') && letterDash.test(prev.slice(-2)) && letterStart.test(l)) {
+      parts[parts.length - 1] = prev.slice(0, -1) + SH + l;
     } else {
-      out += (out ? ' ' : '') + l;
+      parts.push(l);
     }
   }
-  return out;
+  return parts.join(' ');
 }
 
 const plain = (s: string) => s.replaceAll(SH, '');
