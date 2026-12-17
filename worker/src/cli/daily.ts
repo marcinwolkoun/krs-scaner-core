@@ -53,7 +53,8 @@ await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { sto
   concurrency: Number(process.env.KRS_CONCURRENCY ?? 2),
   maxMinutes: process.env.KRS_QUEUE_MAX_MINUTES ? Number(process.env.KRS_QUEUE_MAX_MINUTES) : undefined,
 }));
-await step('msig.reveal', () => revealFromMsig(sql));
+// Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
+await step('msig.reveal', () => revealFromMsig(sql, { limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300) }));
 await step('vat.check', async () => {
   const api = withPolicies(vatWhitelistConnector, { store, fixturesDir });
   const quota = Number(process.env.VAT_WHITELIST_DAILY_QUOTA ?? 90);

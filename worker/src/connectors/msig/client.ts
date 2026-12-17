@@ -17,12 +17,22 @@ export async function listIssues(year: number): Promise<MsigIssueMeta[]> {
   return rows.map((r) => ({ id: r.id, number: r.monitorNumber, date: r.date.slice(0, 10), sizeKb: r.dataLenght ?? 0 }));
 }
 
-export async function downloadIssue(id: number): Promise<Buffer> {
-  const res = await fetch(`${BASE}/api/Monitor/Download?id=${id}&fileId=true`, { headers: { 'user-agent': USER_AGENT } });
-  if (!res.ok) throw new Error(`MSiG Download ${id}: HTTP ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error(`MSiG Download ${id}: odpowiedź nie jest PDF`);
-  return buf;
+export async function downloadIssue(id: number, attempts = 2): Promise<Buffer> {
+  // Serwer MSiG potrafi zawiesić transfer bez zamykania połączenia: limit czasu i jedna ponowna próba.
+  const timeoutMs = Number(process.env.MSIG_DOWNLOAD_TIMEOUT_MS ?? 8 * 60_000);
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(`${BASE}/api/Monitor/Download?id=${id}&fileId=true`, {
+        headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`MSiG Download ${id}: HTTP ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error(`MSiG Download ${id}: odpowiedź nie jest PDF`);
+      return buf;
+    } catch (e) {
+      if (i >= attempts) throw e;
+    }
+  }
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -55,7 +55,8 @@ export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: num
     from ranked r
     join public.entity en on en.krs = r.krs
     where r.rn = 1 and r.op = 'add' and r.revealed_at is null
-    order by r.krs
+    -- partiami (limit): losowa kolejność, żeby niedopasowane osoby nie blokowały reszty w kolejnych przebiegach
+    order by ${opts.limit ? sql`random()` : sql`r.krs`}
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}`;
   const stats: Record<string, number> = {};
   for (const r of rows) {
