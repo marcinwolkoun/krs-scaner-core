@@ -47,7 +47,13 @@ await step('krs.discover', async () => ({
   // pełna baza: kolejne numery KRS (KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
   range: Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000) > 0 ? await discoverRange(sql, Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000)) : null,
 }));
-await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
+// Plan Free Supabase: po przekroczeniu 500 MB baza przechodzi w tryb tylko do odczytu, więc nowe spółki
+// pobieramy tylko poniżej DB_SIZE_LIMIT_MB (domyślnie 450; 0 wyłącza ograniczenie).
+const sizeLimitMb = Number(process.env.DB_SIZE_LIMIT_MB ?? 450);
+const [{ mb }] = await sql<[{ mb: number }]>`select (pg_database_size(current_database()) / 1048576)::int as mb`;
+const sizeOk = !sizeLimitMb || mb < sizeLimitMb;
+if (!sizeOk) console.log(`Baza ma ${mb} MB (limit ${sizeLimitMb} MB): pomijam pobieranie nowych spółek.`);
+if (sizeOk) await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
   limit: Number(process.env.DAILY_KRS_LIMIT ?? 20000), mode: modeFromEnv('krs'),
   // zapis do bazy to wiele krótkich zapytań; więcej równoległych zapisów przy limicie 2 zapytań/s do API KRS
   concurrency: Number(process.env.KRS_CONCURRENCY ?? 2),
