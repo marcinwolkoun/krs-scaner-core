@@ -12,6 +12,16 @@ import type { VatStatusExtract } from '../core/canonical.js';
 
 export const VAT_BASE_URL = process.env.VAT_WHITELIST_BASE_URL ?? 'https://wl-api.mf.gov.pl/api';
 
+/**
+ * GET do białej listy: bezpośrednio albo przez pośrednika we Frankfurcie (funkcja msig-proxy, ?wl=ścieżka),
+ * gdy ustawiono VAT_PROXY_URL – z runnerów GitHuba wl-api.mf.gov.pl odpowiadało „fetch failed” (25.12.2026).
+ */
+export function vatGet(path: string, signal?: AbortSignal) {
+  const proxy = process.env.VAT_PROXY_URL;
+  if (proxy) return httpGet(`${proxy}?wl=${encodeURIComponent(path)}`, { signal, timeoutMs: 40_000, headers: { 'x-proxy-key': process.env.MSIG_PROXY_KEY ?? '' } });
+  return httpGet(`${VAT_BASE_URL}${path}`, { signal });
+}
+
 export interface VatQuery { nip: string; date: string }
 export interface VatBatchQuery { nips: string[]; date: string }
 
@@ -46,7 +56,7 @@ export const vatWhitelistConnector: Connector<VatQuery, VatStatusExtract> = {
   async fetch(q: VatQuery, ctx: FetchContext): Promise<RawFetch[]> {
     const nip = normalizeNip(q.nip);
     if (!nip) throw new Error(`Niepoprawny NIP: ${q.nip}`);
-    const { body } = await httpGet(`${VAT_BASE_URL}/search/nip/${nip}?date=${q.date}`, { signal: ctx.signal });
+    const { body } = await vatGet(`/search/nip/${nip}?date=${q.date}`, ctx.signal);
     return [{ source: 'vat_whitelist', kind: 'vat_search', externalId: `${nip}:${q.date}`, contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false }];
   },
 
@@ -69,7 +79,7 @@ export const vatWhitelistBatchConnector: Connector<VatBatchQuery, VatStatusExtra
   async fetch(q: VatBatchQuery, ctx: FetchContext): Promise<RawFetch[]> {
     const nips = q.nips.map(normalizeNip).filter((n): n is string => !!n).slice(0, VAT_BATCH_SIZE);
     if (!nips.length) throw new Error('Brak poprawnych NIP');
-    const { body } = await httpGet(`${VAT_BASE_URL}/search/nips/${nips.join(',')}?date=${q.date}`, { signal: ctx.signal });
+    const { body } = await vatGet(`/search/nips/${nips.join(',')}?date=${q.date}`, ctx.signal);
     return [{ source: 'vat_whitelist', kind: 'vat_search', externalId: `${nips.join(',')}:${q.date}`, contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false }];
   },
 
