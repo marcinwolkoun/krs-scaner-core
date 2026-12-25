@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mapOdpis } from '../src/connectors/krs/mapper.js';
-import { vatWhitelistConnector } from '../src/connectors/vat-whitelist/connector.js';
+import { vatWhitelistBatchConnector, vatWhitelistConnector } from '../src/connectors/vat-whitelist/connector.js';
 import { MemoryStore } from '../src/connectors/core/store.js';
 import { CircuitOpenError, QuotaExceededError, FixtureMissingError, sha256, withPolicies } from '../src/connectors/core/with-policies.js';
 import { HttpError } from '../src/connectors/core/http.js';
@@ -94,6 +94,19 @@ describe('konektor Białej Listy – mapowanie', () => {
     const body = new TextEncoder().encode(fx('vat-search-syntetyczny.json'));
     const m = vatWhitelistConnector.map({ source: 'vat_whitelist', kind: 'vat_search', externalId: '9999000010:2026-12-10', contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false });
     expect(m).toMatchObject({ nip: '9999000010', status: 'active', asOfDate: '2026-12-10', mfRequestId: 'Ab12c-3de45f6', accounts: ['61109010140000071219812874'] });
+  });
+});
+
+describe('konektor Białej Listy – paczka NIP (search/nips)', () => {
+  it('mapuje wpisy po identyfikatorze; pusty wpis = brak na liście, NIP bez wpisu pominięty', () => {
+    const one = JSON.parse(fx('vat-search-syntetyczny.json'));
+    const body = new TextEncoder().encode(JSON.stringify({ result: { requestId: 'R-1', entries: [
+      { identifier: '9999000010', subjects: [one.result.subject] },
+      { identifier: '5260250995', subjects: [] },
+    ] } }));
+    const m = vatWhitelistBatchConnector.map({ source: 'vat_whitelist', kind: 'vat_search', externalId: '9999000010,5260250995,7010889591:2026-12-25', contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false });
+    expect(m.map((x) => [x.nip, x.status])).toEqual([['9999000010', 'active'], ['5260250995', 'not_registered']]);
+    expect(m[0]).toMatchObject({ asOfDate: '2026-12-25', mfRequestId: 'R-1', accounts: ['61109010140000071219812874'] });
   });
 });
 

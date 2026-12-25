@@ -93,13 +93,16 @@ async function releaseUnprocessed(sql: Sql, items: { krs: string }[]) {
 
 export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
 
-export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; maxMinutes?: number; log?: (m: string) => void }): Promise<ProcessStats> {
+export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; maxMinutes?: number; log?: (m: string) => void;
+  /** Tylko spółki, które już są w bazie (aktualizacja po wpisach z biuletynu), bez dodawania nowych – gdy baza jest blisko limitu planu. */
+  onlyExisting?: boolean }): Promise<ProcessStats> {
   // Limit czasu: po nim nie bierzemy nowych pozycji, a niezrobione wracają do kolejki (kolejne kroki zdążą się wykonać).
   const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
   const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
   const batch = await sql<{ krs: string }[]>`
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
     where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
+                    and (${!!opts.onlyExisting} = false or exists (select 1 from public.entity e where e.krs = etl.krs_queue.krs::bpchar))
                   order by priority, next_due_at limit ${opts.limit} for update skip locked)
     returning krs`;
   const work = [...batch];

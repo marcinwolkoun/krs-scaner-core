@@ -5,7 +5,14 @@ import type { Sql } from './db.js';
 export async function loadVatStatus(sql: Sql, entityId: string, v: VatStatusExtract): Promise<void> {
   await sql.begin(async (tx) => {
     const t = tx as unknown as Sql;
-    await t`
+    // Bez zmiany statusu odświeżamy ostatni wpis zamiast dopisywać nowy (baza na planie Free rośnie wolniej).
+    const same = await t`
+      update public.vat_check set checked_at = now(), as_of_date = ${v.asOfDate}, mf_request_id = ${v.mfRequestId}
+      where id = (select id from public.vat_check where entity_id = ${entityId} order by checked_at desc limit 1)
+        and status = ${v.status} and registration_date is not distinct from ${v.registrationDate}
+        and removal_date is not distinct from ${v.removalDate} and restoration_date is not distinct from ${v.restorationDate}
+      returning id`;
+    if (same.length === 0) await t`
       insert into public.vat_check (entity_id, as_of_date, status, registration_date, removal_date, removal_basis, restoration_date, mf_request_id)
       values (${entityId}, ${v.asOfDate}, ${v.status}, ${v.registrationDate}, ${v.removalDate}, ${v.removalBasis}, ${v.restorationDate}, ${v.mfRequestId})`;
     for (const iban of v.accounts) {
