@@ -13,6 +13,24 @@ import type { VatStatusExtract } from '../core/canonical.js';
 export const VAT_BASE_URL = process.env.VAT_WHITELIST_BASE_URL ?? 'https://wl-api.mf.gov.pl/api';
 
 export interface VatQuery { nip: string; date: string }
+export interface VatBatchQuery { nips: string[]; date: string }
+
+/** Podmiot z odpowiedzi MF -> status VAT (brak podmiotu = brak na liście). */
+export function subjectToExtract(nip: string, date: string, s: any, requestId: string | null): VatStatusExtract {
+  const statusRaw = (s?.statusVat ?? '') as string;
+  return {
+    nip, asOfDate: date,
+    name: s?.name ?? null, krs: s?.krs ?? null, regon: s?.regon ?? null,
+    status: statusRaw === 'Czynny' ? 'active' : statusRaw === 'Zwolniony' ? 'exempt' : 'not_registered',
+    registrationDate: s?.registrationLegalDate ?? null,
+    removalDate: s?.removalDate ?? null,
+    removalBasis: s?.removalBasis ?? null,
+    restorationDate: s?.restorationDate ?? null,
+    accounts: Array.isArray(s?.accountNumbers) ? s.accountNumbers : [],
+    hasVirtualAccounts: !!s?.hasVirtualAccounts,
+    mfRequestId: requestId,
+  };
+}
 
 export const vatWhitelistConnector: Connector<VatQuery, VatStatusExtract> = {
   id: 'vat_whitelist',
@@ -35,19 +53,36 @@ export const vatWhitelistConnector: Connector<VatQuery, VatStatusExtract> = {
   map(raw) {
     const j = JSON.parse(Buffer.from(raw.body).toString('utf8'));
     const [nip, date] = raw.externalId.split(':') as [string, string];
-    const s = j?.result?.subject ?? null;
-    const statusRaw = (s?.statusVat ?? '') as string;
-    return {
-      nip, asOfDate: date,
-      name: s?.name ?? null, krs: s?.krs ?? null, regon: s?.regon ?? null,
-      status: statusRaw === 'Czynny' ? 'active' : statusRaw === 'Zwolniony' ? 'exempt' : 'not_registered',
-      registrationDate: s?.registrationLegalDate ?? null,
-      removalDate: s?.removalDate ?? null,
-      removalBasis: s?.removalBasis ?? null,
-      restorationDate: s?.restorationDate ?? null,
-      accounts: Array.isArray(s?.accountNumbers) ? s.accountNumbers : [],
-      hasVirtualAccounts: !!s?.hasVirtualAccounts,
-      mfRequestId: j?.result?.requestId ?? null,
-    };
+    return subjectToExtract(nip, date, j?.result?.subject ?? null, j?.result?.requestId ?? null);
+  },
+};
+
+/**
+ * Ta sama Biała Lista, do 30 NIP w jednym zapytaniu: GET /search/nips/{nip1,nip2,...}?date=...
+ * Limit MF liczy zapytania, więc paczka 30 NIP sprawdza 30 razy więcej spółek przy tym samym limicie.
+ */
+export const VAT_BATCH_SIZE = 30;
+export const vatWhitelistBatchConnector: Connector<VatBatchQuery, VatStatusExtract[]> = {
+  ...(vatWhitelistConnector as unknown as Omit<Connector<VatBatchQuery, VatStatusExtract[]>, 'cacheKey' | 'fetch' | 'map'>),
+  cacheKey: (q) => `nips:${q.nips.map(normalizeNip).join(',')}:${q.date}`,
+
+  async fetch(q: VatBatchQuery, ctx: FetchContext): Promise<RawFetch[]> {
+    const nips = q.nips.map(normalizeNip).filter((n): n is string => !!n).slice(0, VAT_BATCH_SIZE);
+    if (!nips.length) throw new Error('Brak poprawnych NIP');
+    const { body } = await httpGet(`${VAT_BASE_URL}/search/nips/${nips.join(',')}?date=${q.date}`, { signal: ctx.signal });
+    return [{ source: 'vat_whitelist', kind: 'vat_search', externalId: `${nips.join(',')}:${q.date}`, contentType: 'application/json', body, sha256: sha256(body), fetchedAt: new Date(), fromCache: false }];
+  },
+
+  map(raw) {
+    const j = JSON.parse(Buffer.from(raw.body).toString('utf8'));
+    const [list, date] = raw.externalId.split(':') as [string, string];
+    const requestId = j?.result?.requestId ?? null;
+    // Tylko NIP, dla których MF zwrócił wpis bez błędu; pominięte nie są oznaczane jako „brak na liście”.
+    const byNip = new Map<string, unknown>();
+    for (const e of Array.isArray(j?.result?.entries) ? j.result.entries : []) {
+      if (!e?.identifier || e?.error || !Array.isArray(e?.subjects)) continue;
+      byNip.set(String(e.identifier), e.subjects[0] ?? null);
+    }
+    return list.split(',').filter((nip) => byNip.has(nip)).map((nip) => subjectToExtract(nip, date, byNip.get(nip), requestId));
   },
 };

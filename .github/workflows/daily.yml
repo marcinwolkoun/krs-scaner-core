@@ -28,7 +28,7 @@ permissions:
 jobs:
   daily:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 75 # przebieg trwa ~54 min (kolejka KRS 40 min + VAT + agregaty); przy 55 kończył się „cancelled”
     defaults:
       run:
         working-directory: worker
@@ -76,8 +76,8 @@ jobs:
       - name: Codzienny przebieg
         if: steps.guard.outputs.run == 'true'
         run: |
-          # Biała lista VAT ma dzienny limit zapytań: sprawdzamy tylko w nocnym przebiegu (przed 6:00 UTC).
-          if [ "$(date -u +%H)" -ge 6 ] && [ "${{ github.event_name }}" = "schedule" ]; then export VAT_WHITELIST_DAILY_QUOTA=0; fi
+          # Biała lista VAT ma dzienny limit zapytań: daily.ts sprawdza ją raz na dobę (UTC), w pierwszym przebiegu danego dnia.
+          # (Wcześniej: tylko przed 6:00 UTC, ale opóźnione harmonogramy GitHuba nigdy nie trafiały w to okno.)
           npm run daily -- --skip seo
       - name: Odświeżenie migawki dla strony
         # Strona czyta wszystkie dane jednym zapytaniem public.web_snapshot() z gotowego JSON-a;

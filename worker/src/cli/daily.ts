@@ -11,7 +11,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { krsConnector } from '../connectors/krs/connector.js';
-import { vatWhitelistConnector } from '../connectors/vat-whitelist/connector.js';
+import { VAT_BATCH_SIZE, vatWhitelistBatchConnector } from '../connectors/vat-whitelist/connector.js';
 import { MemoryStore, RedisStore } from '../connectors/core/store.js';
 import { modeFromEnv, QuotaExceededError, withPolicies } from '../connectors/core/with-policies.js';
 import { connect } from '../loaders/db.js';
@@ -40,46 +40,68 @@ async function step(job: string, fn: () => Promise<unknown>) {
   }
 }
 
+// Plan Free Supabase: po przekroczeniu 500 MB baza przechodzi w tryb tylko do odczytu.
+//   < DB_SIZE_LIMIT_MB (450): pełny przebieg, także nowe spółki;
+//   < DB_HARD_LIMIT_MB (480): tylko aktualizacja spółek, które już są w bazie (wpisy z biuletynu), i Biała Lista VAT;
+//   powyżej: nic, co dopisuje dane. 0 wyłącza dany próg.
+const sizeLimitMb = Number(process.env.DB_SIZE_LIMIT_MB ?? 450);
+const hardLimitMb = Number(process.env.DB_HARD_LIMIT_MB ?? 480);
+const [{ mb }] = await sql<[{ mb: number }]>`select (pg_database_size(current_database()) / 1048576)::int as mb`;
+const sizeOk = !sizeLimitMb || mb < sizeLimitMb;
+const hardOk = !hardLimitMb || mb < hardLimitMb;
+if (!sizeOk) console.log(`Baza ma ${mb} MB (limit ${sizeLimitMb} MB): bez nowych spółek${hardOk ? ', aktualizuję tylko istniejące' : ` i bez aktualizacji (twardy limit ${hardLimitMb} MB)`}.`);
+
 const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 await step('krs.discover', async () => ({
   bulletin: await discoverFromBulletin(sql, isoDays(yesterday, yesterday), () => undefined),
-  holders: await discoverFromHolders(sql),
+  holders: sizeOk ? await discoverFromHolders(sql) : null,
   // pełna baza: kolejne numery KRS (KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
-  range: Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000) > 0 ? await discoverRange(sql, Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000)) : null,
+  range: sizeOk && Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000) > 0 ? await discoverRange(sql, Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000)) : null,
+  dbMb: mb,
 }));
-// Plan Free Supabase: po przekroczeniu 500 MB baza przechodzi w tryb tylko do odczytu, więc nowe spółki
-// pobieramy tylko poniżej DB_SIZE_LIMIT_MB (domyślnie 450; 0 wyłącza ograniczenie).
-const sizeLimitMb = Number(process.env.DB_SIZE_LIMIT_MB ?? 450);
-const [{ mb }] = await sql<[{ mb: number }]>`select (pg_database_size(current_database()) / 1048576)::int as mb`;
-const sizeOk = !sizeLimitMb || mb < sizeLimitMb;
-if (!sizeOk) console.log(`Baza ma ${mb} MB (limit ${sizeLimitMb} MB): pomijam pobieranie nowych spółek.`);
-if (sizeOk) await step('krs.queue', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
+if (hardOk) await step(sizeOk ? 'krs.queue' : 'krs.queue.existing', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
   limit: Number(process.env.DAILY_KRS_LIMIT ?? 20000), mode: modeFromEnv('krs'),
   // zapis do bazy to wiele krótkich zapytań; więcej równoległych zapisów przy limicie 2 zapytań/s do API KRS
   concurrency: Number(process.env.KRS_CONCURRENCY ?? 2),
   maxMinutes: process.env.KRS_QUEUE_MAX_MINUTES ? Number(process.env.KRS_QUEUE_MAX_MINUTES) : undefined,
+  onlyExisting: !sizeOk,
 }));
 // Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
 await step('msig.reveal', () => revealFromMsig(sql, { limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300) }));
-await step('vat.check', async () => {
-  const api = withPolicies(vatWhitelistConnector, { store, fixturesDir });
+// Biała Lista VAT: raz na dobę (UTC), paczkami po 30 NIP w jednym zapytaniu (limit MF liczy zapytania).
+if (hardOk) await step('vat.check', async () => {
+  const [done] = await sql<{ n: number }[]>`
+    select count(*)::int as n from etl.run
+    where job = 'vat.check' and status = 'ok' and started_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+      and coalesce((stats->>'checked')::int, 0) > 0`;
+  if (done!.n > 0) return { skipped: 'już dziś sprawdzono' };
+  const api = withPolicies(vatWhitelistBatchConnector, { store, fixturesDir });
   const quota = Number(process.env.VAT_WHITELIST_DAILY_QUOTA ?? 90);
   const rows = await sql<{ id: string; nip: string }[]>`
     select e.id, e.nip from public.entity e
     where e.nip is not null and e.status <> 'deregistered'
       and not exists (select 1 from public.vat_check v where v.entity_id = e.id and v.checked_at > now() - interval '30 days')
-    order by e.latest_revenue desc nulls last limit ${quota}`;
-  let ok = 0;
+    order by e.latest_revenue desc nulls last limit ${quota * VAT_BATCH_SIZE}`;
+  const idByNip = new Map(rows.map((r) => [r.nip.trim(), r.id]));
+  let ok = 0, failedBatches = 0, requests = 0;
   const date = new Date().toISOString().slice(0, 10);
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i += VAT_BATCH_SIZE) {
+    const chunk = rows.slice(i, i + VAT_BATCH_SIZE).map((r) => r.nip.trim());
     try {
-      const { raws, mapped } = await api.fetchAndMap({ nip: r.nip, date }, { mode: modeFromEnv('vat_whitelist'), runId: 0 });
+      requests++;
+      const { raws, mapped } = await api.fetchAndMap({ nips: chunk, date }, { mode: modeFromEnv('vat_whitelist'), runId: 0 });
       await saveRawDocument(sql, raws[0]!);
-      await loadVatStatus(sql, r.id, mapped[0]!);
-      ok++;
-    } catch (e) { if (e instanceof QuotaExceededError) break; }
+      for (const v of mapped[0]!) {
+        const id = idByNip.get(v.nip);
+        if (id) { await loadVatStatus(sql, id, v); ok++; }
+      }
+    } catch (e) {
+      if (e instanceof QuotaExceededError) break;
+      failedBatches++;
+      console.error('vat.check paczka', (e as Error).message);
+    }
   }
-  return { checked: ok, candidates: rows.length };
+  return { checked: ok, candidates: rows.length, requests, failedBatches };
 });
 await step('pkd.aggregate', async () => {
   await sql`select public.refresh_pkd_closure()`;
