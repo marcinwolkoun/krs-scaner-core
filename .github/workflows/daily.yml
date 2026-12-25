@@ -55,10 +55,6 @@ jobs:
           PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"; DBUSER=$(jq -r .user <<<"$RESP")
           PEPPER=$(jq -r '.pepper // empty' <<<"$RESP")
           if [ -n "$PEPPER" ]; then echo "::add-mask::$PEPPER"; echo "PERSON_ID_PEPPER=$PEPPER" >> "$GITHUB_ENV"; fi
-          # Biała lista VAT przez pośrednika we Frankfurcie (z runnerów GitHuba wl-api odpowiadało „fetch failed”).
-          PKEY=$(jq -r '.msig_proxy_key // empty' <<<"$RESP")
-          if [ -n "$PKEY" ]; then echo "::add-mask::$PKEY"; echo "MSIG_PROXY_KEY=$PKEY" >> "$GITHUB_ENV"
-            echo "VAT_PROXY_URL=https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/msig-proxy" >> "$GITHUB_ENV"; fi
           for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
             URL="postgresql://$DBUSER.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
             if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then

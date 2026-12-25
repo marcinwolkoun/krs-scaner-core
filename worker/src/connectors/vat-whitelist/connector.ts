@@ -1,6 +1,7 @@
 /**
  * Konektor Wykazu podatników VAT (Biała Lista, Ministerstwo Finansów), bez klucza.
- *   GET https://wl-api.mf.gov.pl/api/search/nip/{nip}?date=YYYY-MM-DD
+ *   GET https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/{nip}?date=YYYY-MM-DD
+ *   (stary host wl-api.mf.gov.pl wyłączony 1.12.2026; od tego dnia wszystkie zapytania VAT kończyły się „fetch failed”)
  * MF ogranicza liczbę zapytań wyszukujących dziennie; limit ustawiamy w .env
  * (VAT_WHITELIST_DAILY_QUOTA), a przy większej skali przechodzimy na plik płaski MF.
  */
@@ -10,11 +11,11 @@ import { sha256 } from '../core/with-policies.js';
 import { normalizeNip } from '../../lib/identifiers.js';
 import type { VatStatusExtract } from '../core/canonical.js';
 
-export const VAT_BASE_URL = process.env.VAT_WHITELIST_BASE_URL ?? 'https://wl-api.mf.gov.pl/api';
+export const VAT_BASE_URL = process.env.VAT_WHITELIST_BASE_URL ?? 'https://wykazpodatnikowvat.mf.gov.pl/api';
 
 /**
  * GET do białej listy: bezpośrednio albo przez pośrednika we Frankfurcie (funkcja msig-proxy, ?wl=ścieżka),
- * gdy ustawiono VAT_PROXY_URL – z runnerów GitHuba wl-api.mf.gov.pl odpowiadało „fetch failed” (25.12.2026).
+ * gdy ustawiono VAT_PROXY_URL. Limit MF liczony jest na adres IP (search: 100 zapytań/dzień po 30 NIP).
  */
 export function vatGet(path: string, signal?: AbortSignal) {
   const proxy = process.env.VAT_PROXY_URL;
