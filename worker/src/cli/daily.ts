@@ -85,15 +85,19 @@ if (hardOk) await step('vat.check', async () => {
   const idByNip = new Map(rows.map((r) => [r.nip.trim(), r.id]));
   let ok = 0, failedBatches = 0, requests = 0;
   const date = new Date().toISOString().slice(0, 10);
-  for (let i = 0; i < rows.length; i += VAT_BATCH_SIZE) {
+  // Limit czasu kroku: zapis jednej spółki to kilka zapytań przez pooler (runner w USA), ~2 s; bez limitu
+  // 2700 spółek nie mieściło się w timeout-minutes i przebieg kończył się „cancelled” bez odświeżenia strony.
+  const deadline = Date.now() + Number(process.env.VAT_MAX_MINUTES ?? 12) * 60_000;
+  const LOAD_CONCURRENCY = 6;
+  for (let i = 0; i < rows.length && Date.now() < deadline; i += VAT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + VAT_BATCH_SIZE).map((r) => r.nip.trim());
     try {
       requests++;
       const { raws, mapped } = await api.fetchAndMap({ nips: chunk, date }, { mode: modeFromEnv('vat_whitelist'), runId: 0 });
       await saveRawDocument(sql, raws[0]!);
-      for (const v of mapped[0]!) {
-        const id = idByNip.get(v.nip);
-        if (id) { await loadVatStatus(sql, id, v); ok++; }
+      const todo = mapped[0]!.filter((v) => idByNip.has(v.nip));
+      for (let j = 0; j < todo.length; j += LOAD_CONCURRENCY) {
+        await Promise.all(todo.slice(j, j + LOAD_CONCURRENCY).map(async (v) => { await loadVatStatus(sql, idByNip.get(v.nip)!, v); ok++; }));
       }
     } catch (e) {
       if (e instanceof QuotaExceededError) break;
