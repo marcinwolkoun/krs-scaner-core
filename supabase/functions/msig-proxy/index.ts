@@ -2,8 +2,8 @@
 // Serwer MSiG jest bardzo wolny dla runnerów GitHuba (USA): transfer numeru (kilka MB) trwa
 // kilkadziesiąt minut albo się zawiesza. Z Frankfurtu (Supabase) trwa kilkanaście sekund.
 // Funkcja pobiera tylko PDF numeru MSiG o podanym id (nic innego) i przekazuje go dalej.
-// Od 25.12 także biała lista VAT (?wl=/search/nips/...?date=...): z runnerów GitHuba wl-api.mf.gov.pl
-// odpowiada "fetch failed". Dozwolone tylko zapytania o listę NIP na datę.
+// Także biała lista VAT (?wl=/search/nips/...?date=...), rezerwowo, gdy konektor ma VAT_PROXY_URL.
+// Dozwolone tylko zapytania o listę NIP na datę.
 // Dostęp: nagłówek x-proxy-key = sekret 'msig_proxy_key' z Vault (wydaje go etl-credentials po OIDC).
 import postgres from 'npm:postgres@3.4.5';
 
@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
   const given = req.headers.get('x-proxy-key') ?? '';
   if (!cachedKey || given.length !== cachedKey.length || given !== cachedKey) return new Response('forbidden', { status: 403 });
   if (wlOk) {
-    const r = await fetch(`https://wl-api.mf.gov.pl/api${wl}`, {
+    const r = await fetch(`https://wykazpodatnikowvat.mf.gov.pl/api${wl}`, {
       signal: AbortSignal.timeout(30_000),
       headers: { 'user-agent': 'KRS-Scaner/0.1 (+public-registry-analytics)', accept: 'application/json' },
     });
