@@ -176,6 +176,7 @@ describe('harmonogramy naborów', async () => {
     ] }));
     const target = { scope: 'national' as const, voivodeship: null, program: 'Fundusze Europejskie dla Nowoczesnej Gospodarki', label: 'x' };
     const calls = parseSchedule(sheets, target, 'u', today);
+    expect(calls[0]!.title).toBe('Ścieżka SMART – nabór dla konsorcjów');
     expect(calls.map((c) => [c.actionNo, c.startsOn, c.endsOn, c.budgetPln, c.forBusiness])).toEqual([['1.1', '2026-12-02', '2027-01-29', 350000000, true], ['1.1', '2027-01-21', '2027-03-16', 500000000, true]]);
     const list = [{ ...calls[0]!, origin: 'list' as const, id: 'z', title: 'Ścieżka SMART (nabór dla konsorcjów)' }];
     expect(dropKnown(calls, list).map((c) => c.startsOn)).toEqual(['2027-01-21']);
@@ -205,5 +206,12 @@ describe('lista projektów 2014–2020', async () => {
 
   it('województwa z opisu lokalizacji bez znacznika WOJ.', () => {
     expect(voivodeshipsOf('Kujawsko-pomorskie, Pomorskie')).toEqual(['kujawsko-pomorskie', 'pomorskie']);
+  });
+});
+
+describe('załączniki gov.pl z pełnym adresem', async () => {
+  const { govAttachments } = await import('../src/grants/sources.js');
+  it('przyjmuje adres bezwzględny', () => {
+    expect(govAttachments('<a class="file-download" href="https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c">Lista.xlsx 1,5 MB</a>')[0]).toMatchObject({ url: 'https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c', bytes: 1.5e6 });
   });
 });

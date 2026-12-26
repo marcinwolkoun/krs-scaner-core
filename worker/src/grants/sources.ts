@@ -78,7 +78,7 @@ export function list2014PageCandidates(now = new Date()): string[] {
 /** Załączniki strony gov.pl: /attachment/<uuid> z opisem obok (nazwa pliku, typ, rozmiar). */
 export function govAttachments(html: string): { url: string; text: string; bytes: number }[] {
   const out = new Map<string, { url: string; text: string; bytes: number }>();
-  for (const m of html.matchAll(/href="(\/attachment\/[0-9a-f-]{36})"/gi)) {
+  for (const m of html.matchAll(/href="(?:https?:\/\/(?:www\.)?gov\.pl)?(\/attachment\/[0-9a-f-]{36})[^"]*"/gi)) {
     const after = html.slice(m.index! + m[0].length, m.index! + 800);
     const text = after.slice(after.indexOf('>') + 1).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const size = /(\d+(?:[.,]\d+)?)\s*(GB|MB|KB)/i.exec(text);
@@ -88,12 +88,18 @@ export function govAttachments(html: string): { url: string; text: string; bytes
   return [...out.values()];
 }
 
+/** Ostatnie próby wyszukania strony (liczby i kody HTTP, do statystyk przebiegu). */
+export const search2014Log: string[] = [];
+
 export async function latest2014File(): Promise<{ page: string; url: string; date: string } | null> {
   const pages = process.env.GRANTS_2014_PAGE ? [process.env.GRANTS_2014_PAGE] : list2014PageCandidates();
   for (const page of pages) {
-    const res = await fetch(page, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(60_000) }).catch(() => null);
-    if (!res?.ok) continue;
-    const all = govAttachments(await res.text()).sort((a, b) => b.bytes - a.bytes);
+    const res = await fetch(page, { headers: { 'user-agent': UA, accept: 'text/html' }, signal: AbortSignal.timeout(60_000) }).catch((e: Error) => ({ ok: false, status: e.name } as const));
+    const tag = page.split('---')[1] ?? page;
+    if (!res.ok) { search2014Log.push(`${tag}:${res.status}`); continue; }
+    const html = await (res as Response).text();
+    const all = govAttachments(html).sort((a, b) => b.bytes - a.bytes);
+    search2014Log.push(`${tag}:200:${html.length}B:${all.length}zał`);
     const data = all.filter((f) => /xlsx|csv|zip/i.test(f.text));
     const files = data.length ? data : all;
     if (!files.length) continue;

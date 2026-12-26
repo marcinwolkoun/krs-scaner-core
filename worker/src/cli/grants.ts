@@ -13,7 +13,7 @@ import { connect } from '../loaders/db.js';
 import { parseCalls, type GrantCall, type GrantScope } from '../grants/calls.js';
 import { csvRows, matchProject, NameIndex, projectColumns, type GrantProject } from '../grants/projects.js';
 import { dropKnown, parseSchedule, SCHEDULES_PAGE, scheduleTarget } from '../grants/schedules.js';
-import { fetchWithRetry, latest2014File, latestFile, listScheduleFiles } from '../grants/sources.js';
+import { fetchWithRetry, latest2014File, latestFile, listScheduleFiles, search2014Log } from '../grants/sources.js';
 import { readXlsx } from '../grants/xlsx.js';
 import { xlsxRows, zipEntries } from '../grants/xlsx-stream.js';
 
@@ -206,7 +206,7 @@ await step('grants.projects2014', async () => {
   // lista zamknięta: wczytujemy raz w tygodniu albo po zmianie pliku
   const [prev] = await sql<{ url: string; loaded_at: Date }[]>`select url, loaded_at from etl.grant_source where kind = 'projects2014'`;
   const file = await latest2014File();
-  if (!file) return { skipped: 'nie znaleziono strony listy projektów 2014–2020 na gov.pl' };
+  if (!file) return { skipped: 'nie znaleziono strony listy projektów 2014–2020 na gov.pl', tried: search2014Log.slice(0, 30) };
   if (prev && prev.url === file.url && Date.now() - prev.loaded_at.getTime() < 6.5 * 864e5 && !process.env.GRANTS_FORCE) {
     return { skipped: 'wczytane w ostatnim tygodniu', url: file.url };
   }
