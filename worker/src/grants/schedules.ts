@@ -110,7 +110,10 @@ export function parseSchedule(sheets: Sheet[], target: ScheduleTarget, sourceFil
     for (const row of sheet.rows.slice(hm.at + 1)) {
       const actionRaw = get(row, 'action');
       const titleRaw = get(row, 'title');
-      const title = (titleRaw && !/^w działaniu będzie|^-$/i.test(titleRaw) ? titleRaw : null) ?? actionName(actionRaw) ?? get(row, 'types');
+      let title = (titleRaw && !/^w działaniu będzie|^-$/i.test(titleRaw) ? titleRaw : null) ?? actionName(actionRaw) ?? get(row, 'types');
+      // „FENX.09.01 Odbudowa…” -> „Odbudowa…”; „Nabór dla konsorcjów.” -> „Ścieżka SMART – nabór dla konsorcjów”
+      title = title.replace(/^[A-Z]{2,6}\.\d{1,2}\.\d{1,2}(\.\d+)?\s+/, '').replace(/\.$/, '');
+      if (/^nabór dla /i.test(title) && actionName(actionRaw)) title = `${actionName(actionRaw)} – ${title[0]!.toLowerCase()}${title.slice(1)}`;
       if (!title || skipRow(title) || skipRow(actionRaw)) continue;
       const s = scheduleDate(get(row, 'start')), e = scheduleDate(get(row, 'end'));
       if (!s.on && !e.on) continue;
