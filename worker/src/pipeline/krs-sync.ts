@@ -118,8 +118,8 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
       if (Date.now() >= deadline) { await releaseUnprocessed(sql, [item, ...work.splice(0)]); return; }
       try {
         const { raws, mapped } = await api.fetchAndMap({ krs: item.krs }, { mode: opts.mode, runId: 0 });
-        await saveRawDocument(sql, raws[0]!);
-        const r = await loadKrsExtractSafely(sql, mapped[0]!, { source: 'krs' });
+        // równolegle: to dwie niezależne rundy do bazy, a ślad pobrania zostaje także przy nieudanym zapisie
+        const [r] = await Promise.all([loadKrsExtractSafely(sql, mapped[0]!, { source: 'krs' }), saveRawDocument(sql, raws[0]!)]);
         stats.ok++; stats.relationships += r.relationshipsAdded;
         await sql`update etl.krs_queue set done_at = now(), last_error = null where krs = ${item.krs}`;
       } catch (e) {
