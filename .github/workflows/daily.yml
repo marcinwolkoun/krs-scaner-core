@@ -47,7 +47,7 @@ jobs:
       KRS_QUEUE_MAX_MINUTES: '80'
       KRS_RANGE_TARGET: '40000'
       # Pro: 8 GB dysku razem z WAL. Pierwszy próg podnosimy etapami, po sprawdzeniu szybkości strony.
-      DB_SIZE_LIMIT_MB: '1000'
+      DB_SIZE_LIMIT_MB: '2000'
       DB_HARD_LIMIT_MB: '5500'
     steps:
       - name: Dostęp do bazy
