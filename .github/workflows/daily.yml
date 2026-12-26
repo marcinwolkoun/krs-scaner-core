@@ -46,8 +46,8 @@ jobs:
       KRS_MAX_IN_FLIGHT: '6'
       KRS_QUEUE_MAX_MINUTES: '80'
       KRS_RANGE_TARGET: '40000'
-      # Pro: 8 GB dysku razem z WAL. Pierwszy próg podnosimy etapami, po sprawdzeniu szybkości strony.
-      DB_SIZE_LIMIT_MB: '2000'
+      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 4–5 GB.
+      DB_SIZE_LIMIT_MB: '5000'
       DB_HARD_LIMIT_MB: '5500'
     steps:
       - name: Dostęp do bazy
@@ -90,4 +90,5 @@ jobs:
         # Strona czyta wszystkie dane jednym zapytaniem public.web_snapshot() z gotowego JSON-a;
         # przebudowujemy go po każdym przebiegu (także nieudanym, bo część danych mogła już wejść).
         if: always() && steps.guard.outputs.run == 'true'
-        run: psql "$DATABASE_URL" -Atc 'select public.refresh_web_snapshot()'
+        # Przy pełnym KRS liczenie statystyk trwa dłużej niż domyślny limit zapytania (2 min).
+        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '20min'" -c 'select public.refresh_web_snapshot()'
