@@ -1,11 +1,12 @@
 /**
  * Codzienny przebieg workera (cron, np. 03:00):
  *   1. biuletyn zmian KRS z wczoraj + spółki-matki -> kolejka,
- *   2. odpisy z kolejki (limit DAILY_KRS_LIMIT, domyślnie 20 000 ~ 3 h),
- *   3. ujawnianie osób z archiwum MSiG dla nowych spółek,
- *   4. Biała Lista VAT dla spółek bez świeżego statusu (limit dzienny MF),
- *   5. słownik PKD (domknięcie), agregaty branżowe za 3 ostatnie lata,
- *   6. mapy strony do Storage (gdy ustawiono SUPABASE_URL i klucz).
+ *   2. równolegle, bo czekają na różne źródła:
+ *        odpisy z kolejki (limit DAILY_KRS_LIMIT), po nich skróty historii z odpisów pełnych (do KRS_TOTAL_MINUTES),
+ *        ujawnianie osób z archiwum MSiG dla nowych spółek,
+ *        Biała Lista VAT dla spółek bez świeżego statusu (limit dzienny MF),
+ *   3. słownik PKD (domknięcie), agregaty branżowe za 3 ostatnie lata,
+ *   4. mapy strony do Storage (gdy ustawiono SUPABASE_URL i klucz).
  * Każdy krok zapisuje się w etl.run; błąd kroku nie zatrzymuje kolejnych.
  *   npm run daily [-- --skip vat,seo]
  */
@@ -18,6 +19,7 @@ import { connect } from '../loaders/db.js';
 import { loadVatStatus } from '../loaders/vat-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
 import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
+import { syncHistory } from '../pipeline/krs-history.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
 import { publishSitemaps } from '../seo/publish.js';
 import { SupabaseStorageWriter } from '../seo/storage.js';
@@ -68,17 +70,27 @@ await step('krs.discover', async () => ({
   })(),
   dbMb: mb,
 }));
-if (hardOk) await step(sizeOk ? 'krs.queue' : 'krs.queue.existing', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {
+const krsApi = withPolicies(krsConnector, { store, fixturesDir }); // wspólny limit zapytań kolejki i historii
+const started = Date.now();
+const krsSteps = async () => {
+if (hardOk) await step(sizeOk ? 'krs.queue' : 'krs.queue.existing', () => processQueue(sql, krsApi, {
   limit: Number(process.env.DAILY_KRS_LIMIT ?? 20000), mode: modeFromEnv('krs'),
   // zapis do bazy to wiele krótkich zapytań; więcej równoległych zapisów przy limicie 2 zapytań/s do API KRS
   concurrency: Number(process.env.KRS_CONCURRENCY ?? 2),
   maxMinutes: process.env.KRS_QUEUE_MAX_MINUTES ? Number(process.env.KRS_QUEUE_MAX_MINUTES) : undefined,
   onlyExisting: !sizeOk,
 }));
+// Historia bierze czas, który został po kolejce; gdy kolejka się opróżni, dostaje cały przebieg.
+if (sizeOk && process.env.KRS_TOTAL_MINUTES) await step('krs.history', () => syncHistory(sql, krsApi, {
+  limit: Number(process.env.KRS_HISTORY_LIMIT ?? 20000), mode: modeFromEnv('krs'), until: started + Number(process.env.KRS_TOTAL_MINUTES) * 60_000,
+}));
+};
 // Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
-await step('msig.reveal', () => revealFromMsig(sql, { limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300) }));
+const revealStep = () => step('msig.reveal', () => revealFromMsig(sql, {
+  limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300), maxMinutes: Number(process.env.MSIG_REVEAL_MAX_MINUTES ?? 60),
+}));
 // Biała Lista VAT: raz na dobę (UTC), paczkami po 30 NIP w jednym zapytaniu (limit MF liczy zapytania).
-if (hardOk) await step('vat.check', async () => {
+const vatStep = async () => { if (hardOk) await step('vat.check', async () => {
   const [done] = await sql<{ n: number }[]>`
     select count(*)::int as n from etl.run
     where job = 'vat.check' and status = 'ok' and started_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
@@ -115,7 +127,8 @@ if (hardOk) await step('vat.check', async () => {
     }
   }
   return { checked: ok, candidates: rows.length, requests, failedBatches };
-});
+}); };
+await Promise.all([krsSteps(), revealStep(), vatStep()]);
 await step('pkd.aggregate', async () => {
   await sql`select public.refresh_pkd_closure()`;
   const year = new Date().getUTCFullYear();
