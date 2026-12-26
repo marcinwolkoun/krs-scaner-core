@@ -1,0 +1,43 @@
+# Próba oficjalnego, publicznego API MF ApiPrzegladoweCRBR (kilka zapytań).
+# Repo i logi są publiczne: wypisujemy tylko kody HTTP, czasy, nazwy i liczby elementów, nigdy wartości.
+name: CRBR – próba API
+on:
+  push:
+    branches: [claude/project-thread-22tud9]
+    paths: ['.github/workflows/crbr-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          cat > p.py <<'PY'
+          import re, time, collections, urllib.request, urllib.error
+          U = 'https://bramka-crbr.mf.gov.pl:5058/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/02/01'
+          NS = 'http://www.mf.gov.pl/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/02/01'
+          NS1 = 'http://www.mf.gov.pl/schematy/AP/ApiPrzegladoweCRBR/2022/02/01'
+          D = 'PobierzInformacjeOSpolkachIBeneficjentachDane'
+          def call(body, ct):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(U, body and body.encode(), {'Content-Type': ct}), timeout=40)
+                  code, txt = r.status, r.read().decode('utf8', 'replace')
+              except urllib.error.HTTPError as e:
+                  code, txt = e.code, e.read().decode('utf8', 'replace')
+              except Exception as e:
+                  return type(e).__name__ + ' ' + str(e)[:200], '', time.time() - t
+              return code, txt, time.time() - t
+          def req(crit):
+              return f'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ns="{NS}" xmlns:ns1="{NS1}"><soap:Header/><soap:Body><ns:PobierzInformacjeOSpolkachIBeneficjentach><{D}><ns1:SzczegolyWniosku>{crit}</ns1:SzczegolyWniosku></{D}></ns:PobierzInformacjeOSpolkachIBeneficjentach></soap:Body></soap:Envelope>'
+          for i, crit in enumerate(['<ns1:KRS>0000466256</ns1:KRS>', '<ns1:NIP>7391399149</ns1:NIP>', '<ns1:KRS>0000028860</ns1:KRS>', '<ns1:KRS>0000751729</ns1:KRS>', '<ns1:KRS>0000823007</ns1:KRS>', '<ns1:KRS>0000790640</ns1:KRS>']):
+              code, txt, dt = call(req(crit), 'application/soap+xml;charset=UTF-8')
+              tags = collections.Counter(re.findall(r'<(?:\w+:)?([A-Za-z]\w*)[\s>/]', txt))
+              status = re.findall(r'<(?:\w+:)?Status>([A-Za-z]+)<', txt)
+              print(i, code, f'{dt:.2f}s', len(txt), status, dict(tags))
+              if 'Fault' in tags:
+                  print('  fault:', re.sub(r'\d', '#', re.sub(r'<[^>]+>', ' ', txt))[:300])
+              time.sleep(1)
+          PY
+          python3 p.py
