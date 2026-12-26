@@ -21,8 +21,9 @@ export interface KrsQuery { krs: string; kind?: 'aktualny' | 'pelny' }
 
 export const krsConnector: Connector<KrsQuery, KrsExtract> = {
   id: 'krs',
-  // API nie publikuje limitów; trzymamy się ostrożnych wartości
-  rateLimit: { rps: 2, maxConcurrency: 2 },
+  // API nie publikuje limitów; domyślnie ostrożnie, zasilanie pełnym rejestrem ustawia wartości w workflow.
+  // Przy 429 i 5xx działa retry z narastającą przerwą, a po 10 błędach z rzędu przerwa 5 minut.
+  rateLimit: { rps: Number(process.env.KRS_RPS ?? 2), maxConcurrency: Number(process.env.KRS_MAX_IN_FLIGHT ?? 2) },
   cache: { ttlSeconds: 12 * 3600, serveStaleOnError: true },
   retry: {
     attempts: 4,

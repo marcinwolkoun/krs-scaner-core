@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/loaders/db.js';
 import { mapOdpis } from '../src/connectors/krs/mapper.js';
-import { loadKrsExtract } from '../src/loaders/krs-loader.js';
+import { loadKrsExtract, loadKrsExtractSafely } from '../src/loaders/krs-loader.js';
 import { parseFinancialStatement } from '../src/fs-parser/parse.js';
 import { loadStatement } from '../src/loaders/statement-loader.js';
 import { loadVatStatus } from '../src/loaders/vat-loader.js';
@@ -34,6 +34,28 @@ describe.skipIf(!url)('loadery (Postgres)', () => {
     // spółka-matka z KRS została założona jako podmiot i zakolejkowana do pobrania
     const [parent] = await sql`select e.name from entity e join etl.sync_state s on s.entity_id = e.id where e.krs = '0099990002'`;
     expect(parent).toBeDefined();
+  });
+
+  it('radzi sobie z zajętym NIP, udziałami własnymi i procentem spoza zakresu', async () => {
+    const base = mapOdpis(odpis);
+    const of = (krs: string, nip: string, regon: string) => ({
+      ...base, relationships: [], entity: { ...base.entity, krs, nip, regon, name: `Zajęty numer ${krs}` },
+    });
+    // wspólnik zapisany wcześniej bez KRS: przejmujemy jego wiersz
+    const [holder] = await sql`insert into entity (registry, nip, name, legal_form) values ('none', '9990000011', 'Wspólnik bez KRS', 'other') returning id`;
+    const a = await loadKrsExtractSafely(sql, of('0099990101', '9990000011', '999000011'));
+    expect(a.entityId).toBe(holder!.id);
+    // inna spółka z tym samym NIP: zapis bez numerów
+    const b = await loadKrsExtractSafely(sql, of('0099990102', '9990000011', '999000012'));
+    const [eb] = await sql`select nip from entity where id = ${b.entityId}`;
+    expect(eb!.nip).toBeNull();
+    // udziały własne pomijamy, 250% zapisujemy bez procentu
+    const c = await loadKrsExtractSafely(sql, { ...of('0099990103', '9990000013', '999000013'), relationships: [
+      { role: 'shareholder', holder: { entity: { name: 'Sama w sobie', krs: '0099990103' } }, ownershipPct: 10 },
+      { role: 'shareholder', holder: { entity: { name: 'Inna', krs: '0099990102' } }, ownershipPct: 250 },
+    ] } as typeof base);
+    const rels = await sql`select ownership_pct from relationship where target_entity_id = ${c.entityId}`;
+    expect(rels.map((r) => r.ownership_pct)).toEqual([null]);
   });
 
   it('ponowny odpis bez zmian nic nie duplikuje, a zmiana zarządu zamyka krawędź datą', async () => {

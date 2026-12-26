@@ -11,7 +11,7 @@ import { CircuitOpenError, type withPolicies } from '../connectors/core/with-pol
 import type { KrsQuery } from '../connectors/krs/connector.js';
 import type { KrsExtract } from '../connectors/core/canonical.js';
 import type { ConnectorMode } from '../connectors/core/types.js';
-import { loadKrsExtract } from '../loaders/krs-loader.js';
+import { loadKrsExtractSafely } from '../loaders/krs-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
 
 type KrsApi = ReturnType<typeof withPolicies<KrsQuery, KrsExtract>>;
@@ -75,6 +75,12 @@ export async function discoverFromMsig(sql: Sql) {
   return enqueue(sql, rows.map((r) => r.krs), 'msig', 5);
 }
 
+/** Ile nowych numerów z zakresu dołożyć, żeby w kolejce czekało ich `target` (nie rośnie bez końca, gdy przebiegi nie nadążają). */
+export async function rangeTopUp(sql: Sql, target: number): Promise<number> {
+  const [r] = await sql<[{ n: number }]>`select count(*)::int as n from etl.krs_queue where done_at is null and priority = 9`;
+  return Math.max(0, target - r!.n);
+}
+
 /** Spółki-matki i inni wspólnicy z numerem KRS, których jeszcze nie ma w bazie. */
 export async function discoverFromHolders(sql: Sql) {
   const rows = await sql<{ krs: string }[]>`
@@ -113,11 +119,7 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
       try {
         const { raws, mapped } = await api.fetchAndMap({ krs: item.krs }, { mode: opts.mode, runId: 0 });
         await saveRawDocument(sql, raws[0]!);
-        // równoległe zapisy mogą trafić na zakleszczenie (wspólny wspólnik, nowy kod PKD): jedna ponowna próba
-        const r = await loadKrsExtract(sql, mapped[0]!, { source: 'krs' }).catch((e: { code?: string }) => {
-          if (e.code === '40P01' || e.code === '23505') return loadKrsExtract(sql, mapped[0]!, { source: 'krs' });
-          throw e;
-        });
+        const r = await loadKrsExtractSafely(sql, mapped[0]!, { source: 'krs' });
         stats.ok++; stats.relationships += r.relationshipsAdded;
         await sql`update etl.krs_queue set done_at = now(), last_error = null where krs = ${item.krs}`;
       } catch (e) {
@@ -133,7 +135,7 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
         if (notFound) stats.notFound++; else stats.failed++;
         await sql`update etl.krs_queue set last_error = ${String((e as Error).message).slice(0, 500)},
                     done_at = ${notFound ? sql`now()` : null},
-                    next_due_at = now() + make_interval(mins => least(24 * 60, 15 * power(2, attempts)::int))
+                    next_due_at = now() + make_interval(mins => least(7 * 24 * 60, 15 * power(2, least(attempts, 12)))::int)
                   where krs = ${item.krs}`;
         opts.log?.(`${item.krs}: ${(e as Error).message}`);
       }
