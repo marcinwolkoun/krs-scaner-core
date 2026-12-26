@@ -59,53 +59,8 @@ export async function listScheduleFiles(page: string): Promise<{ title: string; 
 }
 
 /**
- * Lista projektów 2014–2020: MFiPR publikuje ją na gov.pl jako stronę „Lista projektów realizowanych z Funduszy
- * Europejskich 2014-2020 – <dzień> <miesiąc> <rok> roku” z załącznikiem. Szukamy najnowszej strony po adresie
- * (ostatni dzień miesiąca, do 24 miesięcy wstecz) albo bierzemy adres z GRANTS_2014_PAGE.
+ * Projekty 2014–2020: otwarte dane Kohesio (Komisja Europejska, DG REGIO), plik dla Polski aktualizowany kilka razy w roku.
+ * Lista MFiPR 2014–2020 jest tylko na gov.pl, który nie odpowiada serwerom GitHuba (ETIMEDOUT); Kohesio ma te same
+ * projekty i dodatkowo NIP beneficjenta. Licencja: ponowne wykorzystanie dozwolone (decyzja Komisji 2011/833/UE).
  */
-const GOV = 'https://www.gov.pl';
-const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'wrzesnia', 'pazdziernika', 'listopada', 'grudnia'];
-
-export function list2014PageCandidates(now = new Date()): string[] {
-  const out: string[] = [];
-  for (let k = 0; k < 24; k++) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k + 1, 0));
-    out.push(`${GOV}/web/fundusze-regiony/lista-projektow-realizowanych-z-funduszy-europejskich-2014-2020---${d.getUTCDate()}-${MONTHS_GEN[d.getUTCMonth()]}-${d.getUTCFullYear()}-roku`);
-  }
-  return out;
-}
-
-/** Załączniki strony gov.pl: /attachment/<uuid> z opisem obok (nazwa pliku, typ, rozmiar). */
-export function govAttachments(html: string): { url: string; text: string; bytes: number }[] {
-  const out = new Map<string, { url: string; text: string; bytes: number }>();
-  for (const m of html.matchAll(/href="(?:https?:\/\/(?:www\.)?gov\.pl)?(\/attachment\/[0-9a-f-]{36})[^"]*"/gi)) {
-    const after = html.slice(m.index! + m[0].length, m.index! + 800);
-    const text = after.slice(after.indexOf('>') + 1).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    const size = /(\d+(?:[.,]\d+)?)\s*(GB|MB|KB)/i.exec(text);
-    const bytes = size ? Number(size[1]!.replace(',', '.')) * ({ gb: 1e9, mb: 1e6, kb: 1e3 } as Record<string, number>)[size[2]!.toLowerCase()]! : 0;
-    if (!out.has(m[1]!)) out.set(m[1]!, { url: GOV + m[1], text: text.slice(0, 200), bytes });
-  }
-  return [...out.values()];
-}
-
-/** Ostatnie próby wyszukania strony (liczby i kody HTTP, do statystyk przebiegu). */
-export const search2014Log: string[] = [];
-
-export async function latest2014File(): Promise<{ page: string; url: string; date: string } | null> {
-  const pages = process.env.GRANTS_2014_PAGE ? [process.env.GRANTS_2014_PAGE] : list2014PageCandidates();
-  for (const page of pages) {
-    const res = await fetch(page, { headers: { 'user-agent': UA, accept: 'text/html' }, signal: AbortSignal.timeout(60_000) }).catch((e: Error & { cause?: { code?: string; message?: string } }) => ({ ok: false, status: `${e.name}:${e.cause?.code ?? e.cause?.message?.slice(0, 60) ?? ''}` } as const));
-    const tag = page.split('---')[1] ?? page;
-    if (!res.ok) { search2014Log.push(`${tag}:${res.status}`); continue; }
-    const html = await (res as Response).text();
-    const all = govAttachments(html).sort((a, b) => b.bytes - a.bytes);
-    search2014Log.push(`${tag}:200:${html.length}B:${all.length}zał`);
-    const data = all.filter((f) => /xlsx|csv|zip/i.test(f.text));
-    const files = data.length ? data : all;
-    if (!files.length) continue;
-    const m = /---(\d+)-([a-z]+)-(\d{4})-roku$/.exec(page);
-    const date = m ? `${m[3]}-${String(MONTHS_GEN.indexOf(m[2]!) + 1).padStart(2, '0')}-${m[1]!.padStart(2, '0')}` : new Date().toISOString().slice(0, 10);
-    return { page, url: files[0]!.url, date };
-  }
-  return null;
-}
+export const KOHESIO_2014 = 'https://kohesio.ec.europa.eu/api/data/object?id=data/projects-2014-2020/latest/PL-pp14-20-latest.csv';

@@ -94,7 +94,7 @@ function headerMap(rows: string[][]): { at: number; cols: Partial<Record<Field, 
   return null;
 }
 
-/** Data Excela (dni od 1899-12-30), rrrr-mm-dd albo dd.mm.rrrr -> ISO; inaczej null. */
+/** Data Excela (dni od 1899-12-30), rrrr-mm-dd, dd.mm.rrrr albo dd/mm/rrrr -> ISO; inaczej null. */
 export function cellDate(v: string): string | null {
   const t = clean(v);
   if (/^\d{5}(\.\d+)?$/.test(t)) {
@@ -103,7 +103,7 @@ export function cellDate(v: string): string | null {
   }
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(t);
+  m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(t);
   if (m) return `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
   return null;
 }

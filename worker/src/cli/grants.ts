@@ -3,7 +3,7 @@
  *   1. nabory: najnowsze zestawienia krajowe, regionalne (16 województw) i Interreg -> etl.grant_call,
  *      oraz roczne harmonogramy naborów programów (XLSX; PDF tylko jako link) -> etl.grant_call (origin 'schedule') i etl.grant_schedule,
  *   2. dotacje przyznane: lista projektów 2021–2027 (CSV) dopasowana po nazwie do spółek z bazy -> etl.grant_project,
- *   3. to samo dla listy projektów 2014–2020 (gov.pl, XLSX) raz w tygodniu (lista jest zamknięta, rośnie tylko nasza baza).
+ *   3. projekty 2014–2020 z otwartych danych Kohesio (KE; po NIP, a bez NIP po nazwie) raz w tygodniu.
  * Każde uruchomienie wczytuje bieżące pliki od nowa (nabory: kilkaset wierszy; projekty: dopasowanie powtarzamy,
  * bo w bazie przybywa spółek). Kroki zapisują się w etl.run.
  *   npm run grants [-- --skip projects,projects2014,schedules]
@@ -11,11 +11,10 @@
 import { Readable } from 'node:stream';
 import { connect } from '../loaders/db.js';
 import { parseCalls, type GrantCall, type GrantScope } from '../grants/calls.js';
-import { csvRows, matchProject, NameIndex, projectColumns, type GrantProject } from '../grants/projects.js';
+import { csvRows, kohesioColumns, matchKohesio, matchProject, NameIndex, nipOf, projectColumns, type GrantProject } from '../grants/projects.js';
 import { dropKnown, parseSchedule, SCHEDULES_PAGE, scheduleTarget } from '../grants/schedules.js';
-import { fetchWithRetry, latest2014File, latestFile, listScheduleFiles, search2014Log } from '../grants/sources.js';
+import { fetchWithRetry, KOHESIO_2014, latestFile, listScheduleFiles } from '../grants/sources.js';
 import { readXlsx } from '../grants/xlsx.js';
-import { xlsxRows, zipEntries } from '../grants/xlsx-stream.js';
 
 const skip = new Set((process.argv[process.argv.indexOf('--skip') + 1] ?? '').split(',').filter(Boolean));
 const sql = connect();
@@ -120,36 +119,41 @@ await step('grants.calls', async () => {
   return { total: all.length, ...perScope, schedules: sched, byWoj };
 });
 
-async function entityIndex(): Promise<NameIndex> {
+async function entityIndex(): Promise<{ index: NameIndex; byNip: Map<string, string | null> }> {
   const index = new NameIndex();
+  const byNip = new Map<string, string | null>();
   let lastId = '00000000-0000-0000-0000-000000000000';
   for (;;) {
-    const batch = await sql<{ id: string; name: string }[]>`
-      select id, name from public.entity where krs is not null and id > ${lastId}::uuid order by id limit 20000`;
-    for (const e of batch) index.add(e.name, e.id);
+    const batch = await sql<{ id: string; name: string; nip: string | null }[]>`
+      select id, name, nip from public.entity where krs is not null and id > ${lastId}::uuid order by id limit 20000`;
+    for (const e of batch) {
+      index.add(e.name, e.id);
+      const nip = nipOf(e.nip ?? undefined);
+      if (nip) byNip.set(nip, byNip.has(nip) && byNip.get(nip) !== e.id ? null : e.id);
+    }
     if (batch.length < 20000) break;
     lastId = batch.at(-1)!.id;
   }
-  return index;
+  return { index, byNip };
 }
 
 /** Dopasowanie wierszy listy projektów do spółek i zapis; nagłówek szukamy w pierwszych wierszach (nad nim bywa tytuł). */
-async function loadProjects(kind: string, url: string, published: string, period: string, rows: AsyncIterable<string[]>) {
-  const index = await entityIndex();
+async function loadProjects(kind: string, url: string, published: string, period: string, rows: AsyncIterable<string[]>, kohesio = false) {
+  const { index, byNip } = await entityIndex();
   const started = new Date();
-  let cols: ReturnType<typeof projectColumns> = null;
+  let cols: ReturnType<typeof projectColumns> | ReturnType<typeof kohesioColumns> = null;
   let rowsRead = 0, preamble = 0;
   const firstRows: string[][] = [];
   const found = new Map<string, GrantProject>();
   for await (const row of rows) {
     if (!cols) {
-      cols = projectColumns(row);
+      cols = kohesio ? kohesioColumns(row) : projectColumns(row);
       if (!cols && ++preamble <= 10) { firstRows.push(row.slice(0, 40)); continue; }
       if (!cols) break;
       continue;
     }
     rowsRead++;
-    const p = matchProject(row, cols, index, period);
+    const p = kohesio ? matchKohesio(row, cols as never, index, byNip) : matchProject(row, cols as never, index, period);
     if (p) found.set(`${p.contractNo}|${p.entityId}`, p);
   }
   // w błędzie tylko nagłówki kolumn (bez danych beneficjentów – logi są publiczne)
@@ -158,19 +162,20 @@ async function loadProjects(kind: string, url: string, published: string, period
   const out = [...found.values()].map((p) => ({
     contract_no: p.contractNo, entity_id: p.entityId, title: p.title, program: p.program, fund: p.fund, priority: p.priority, measure: p.measure,
     total_value: p.totalValue, eu_amount: p.euAmount, eu_rate: p.euRate, voivodeships: p.voivodeships, starts_on: p.startsOn, ends_on: p.endsOn,
-    period: p.period, last_seen: started,
+    period: p.period, currency: p.currency, matched_by: p.matchedBy, last_seen: started,
   }));
   for (let i = 0; i < out.length; i += 500) {
     await sql`insert into etl.grant_project ${sql(out.slice(i, i + 500))}
       on conflict (contract_no, entity_id) do update set title = excluded.title, program = excluded.program, fund = excluded.fund,
         priority = excluded.priority, measure = excluded.measure, total_value = excluded.total_value, eu_amount = excluded.eu_amount,
         eu_rate = excluded.eu_rate, voivodeships = excluded.voivodeships, starts_on = excluded.starts_on, ends_on = excluded.ends_on,
-        period = excluded.period, last_seen = excluded.last_seen`;
+        period = excluded.period, currency = excluded.currency, matched_by = excluded.matched_by, last_seen = excluded.last_seen`;
   }
   // projekty z tego samego okresu, których nie ma już na liście (np. rozwiązane umowy)
   const removed = await sql`delete from etl.grant_project where period = ${period} and last_seen < ${started}`;
   const companies = new Set(out.map((r) => r.entity_id)).size;
-  const stats = { rows: rowsRead, matched: out.length, companies, removed: removed.count, names: index.size };
+  const byNipCount = out.filter((r) => r.matched_by === 'nip').length;
+  const stats = { rows: rowsRead, matched: out.length, byNip: byNipCount, companies, removed: removed.count, names: index.size };
   await saveSource(kind, url, published, out.length, stats);
   return stats;
 }
@@ -183,36 +188,15 @@ await step('grants.projects', async () => {
   return loadProjects('projects', file.url, file.date, '2021-2027', csvRows(text));
 });
 
-/** Plik listy 2014–2020: XLSX, CSV albo ZIP z jednym z nich. */
-async function* rows2014(buf: Buffer): AsyncGenerator<string[]> {
-  if (buf.readUInt32LE(0) === 0x04034b50) {
-    const entries = zipEntries(buf);
-    if (entries.some((e) => e.name === 'xl/workbook.xml')) { yield* xlsxRows(buf); return; }
-    const inner = entries.filter((e) => /\.(xlsx|csv)$/i.test(e.name)).sort((a, b) => b.size - a.size)[0];
-    if (!inner) throw new Error(`ZIP bez XLSX/CSV: ${entries.map((e) => e.name).join(', ')}`);
-    const { inflateRawSync } = await import('node:zlib');
-    const data = buf.subarray(inner.start, inner.start + inner.size);
-    yield* rows2014(inner.method === 0 ? Buffer.from(data) : inflateRawSync(data));
-    return;
-  }
-  const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(buf.subarray(0, 200_000));
-  const enc = utf8.includes('\uFFFD') ? 'windows-1250' : 'utf-8';
-  const text = new TextDecoder(enc).decode(buf);
-  const sep = (text.slice(0, 5000).match(/;/g)?.length ?? 0) >= (text.slice(0, 5000).match(/,/g)?.length ?? 0) ? ';' : ',';
-  yield* csvRows((async function* () { yield text; })(), sep);
-}
-
 await step('grants.projects2014', async () => {
-  // lista zamknięta: wczytujemy raz w tygodniu albo po zmianie pliku
-  const [prev] = await sql<{ url: string; loaded_at: Date }[]>`select url, loaded_at from etl.grant_source where kind = 'projects2014'`;
-  const file = await latest2014File();
-  if (!file) return { skipped: 'nie znaleziono strony listy projektów 2014–2020 na gov.pl', tried: search2014Log.slice(0, 30) };
-  if (prev && prev.url === file.url && Date.now() - prev.loaded_at.getTime() < 6.5 * 864e5 && !process.env.GRANTS_FORCE) {
-    return { skipped: 'wczytane w ostatnim tygodniu', url: file.url };
-  }
-  const buf = Buffer.from(await (await fetchWithRetry(file.url)).arrayBuffer());
-  if (buf.length < 1_000_000) throw new Error(`Plik listy 2014–2020 ma tylko ${buf.length} B – zły załącznik? ${file.url}`);
-  return { page: file.page, bytes: buf.length, ...(await loadProjects('projects2014', file.url, file.date, '2014-2020', rows2014(buf))) };
+  // dane zamkniętego okresu: wczytujemy raz w tygodniu (dopasowanie rośnie razem z bazą spółek)
+  const [prev] = await sql<{ loaded_at: Date }[]>`select loaded_at from etl.grant_source where kind = 'projects2014'`;
+  if (prev && Date.now() - prev.loaded_at.getTime() < 6.5 * 864e5 && !process.env.GRANTS_FORCE) return { skipped: 'wczytane w ostatnim tygodniu' };
+  const res = await fetchWithRetry(KOHESIO_2014);
+  const text = Readable.fromWeb(res.body as never).setEncoding('utf8');
+  const lm = Date.parse(res.headers.get('last-modified') ?? '');
+  const published = new Date(Number.isNaN(lm) ? Date.now() : lm).toISOString().slice(0, 10);
+  return loadProjects('projects2014', KOHESIO_2014, published, '2014-2020', csvRows(text, ','), true);
 });
 
 await sql.end();
