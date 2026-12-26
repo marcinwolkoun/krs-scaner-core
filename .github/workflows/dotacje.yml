@@ -1,5 +1,6 @@
 # Dotacje unijne (MFiPR, funduszeeuropejskie.gov.pl): nabory wniosków (krajowe, 16 województw, Interreg)
-# i dotacje przyznane spółkom z bazy (lista projektów 2021–2027). Kilka minut, 2 razy dziennie.
+# z rocznymi harmonogramami programów i dotacje przyznane spółkom z bazy (listy projektów 2021–2027 oraz,
+# raz w tygodniu, 2014–2020 z gov.pl). Kilka minut, 2 razy dziennie.
 # Dostęp do bazy jak w daily.yml (OIDC -> etl-credentials -> rola etl_run_*); funkcja etl-credentials
 # musi mieć ten plik na liście WORKFLOWS. W logach tylko liczby (repo i logi są publiczne).
 name: Dotacje unijne
@@ -29,6 +30,7 @@ jobs:
         working-directory: worker
     env:
       DB_POOL: '3'
+      NODE_OPTIONS: '--max-old-space-size=6144'
     steps:
       - name: Dostęp do bazy
         working-directory: .

@@ -32,6 +32,8 @@ export interface GrantCall {
   notes: string | null;
   isNew: boolean;
   sourceFile: string;
+  /** 'list' = miesięczne zestawienie naborów, 'schedule' = roczny harmonogram programu */
+  origin: 'list' | 'schedule';
 }
 
 /** Nazwa arkusza regionalnego -> województwo (małe litery, jak w public.entity.voivodeship po lower()). */
@@ -117,7 +119,7 @@ export function budgetPln(v: string): number | null {
 
 const yesNo = (v: string): boolean | null => { const t = norm(v); return /^tak/.test(t) ? true : /^nie/.test(t) ? false : null; };
 
-function callId(c: Omit<GrantCall, 'id' | 'sourceFile' | 'isNew'>): string {
+function callId(c: Omit<GrantCall, 'id' | 'sourceFile' | 'isNew' | 'origin'>): string {
   const key = [c.scope, c.voivodeship, c.program, c.actionNo, c.title, c.area, c.startsOn ?? c.dateNote, c.endsOn, c.institution, c.url].map((x) => norm(x ?? '')).join('|');
   return createHash('sha1').update(key).digest('hex').slice(0, 20);
 }
@@ -158,7 +160,7 @@ export function parseCalls(sheets: Sheet[], scope: GrantScope, sourceFile: strin
       const prev = byId.get(id);
       const isNew = sheetNew || yesNo(get(row, 'isNew')) === true;
       if (prev) { prev.isNew ||= isNew; continue; }
-      byId.set(id, { ...base, id, isNew, sourceFile });
+      byId.set(id, { ...base, id, isNew, sourceFile, origin: 'list' });
     }
   }
   return [...byId.values()];

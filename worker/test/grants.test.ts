@@ -121,3 +121,89 @@ describe('dotacje przyznane', () => {
     expect(voivodeshipsOf('Cały kraj')).toEqual(['cały kraj']);
   });
 });
+
+describe('harmonogramy naborów', async () => {
+  const { actionNumber, dropKnown, parseSchedule, parseScheduleList, scheduleTarget } = await import('../src/grants/schedules.js');
+  const today = new Date('2026-12-26T12:00:00Z');
+
+  it('rozpoznaje program i województwo z tytułu pozycji', () => {
+    expect(scheduleTarget('Harmonogram naborów wniosków o dofinansowanie w programie Fundusze Europejskie dla Pomorza Zachodniego 2021-20')).toMatchObject({ scope: 'regional', voivodeship: 'zachodniopomorskie' });
+    expect(scheduleTarget('Harmonogram naborów wniosków o dofinansowanie w programie Fundusze Europejskie dla Pomorza 2021-2027')).toMatchObject({ voivodeship: 'pomorskie' });
+    expect(scheduleTarget('Harmonogram naborów wniosków w programie Fundusze Europejskie na Infrastrukturę, Klimat, Środowisko 2021-2027')).toMatchObject({ scope: 'national', program: 'Fundusze Europejskie na Infrastrukturę, Klimat, Środowisko' });
+    expect(scheduleTarget('Harmonogram naborów wniosków - 10. Rybacka Lokalna Grupa Działania Z Ikrą')).toMatchObject({ scope: 'national', program: 'Fundusze Europejskie dla Rybactwa', label: 'Rybacka Lokalna Grupa Działania Z Ikrą' });
+    expect(scheduleTarget('Coś zupełnie innego')).toBeNull();
+  });
+
+  it('numer działania z różnych zapisów', () => {
+    expect(actionNumber('FELU.03.09 Ochrona bioróżnorodności')).toBe('3.9');
+    expect(actionNumber('Działanie FENX.01.02 Adaptacja')).toBe('1.2');
+    expect(actionNumber('Działanie 1.1 Ścieżka SMART')).toBe('1.1');
+    expect(actionNumber('01.04 Rozwój systemu edukacji')).toBe('1.4');
+  });
+
+  it('czyta listę z HTML', () => {
+    const html = '<ul><li class="document-list doc_data document-list-item" id="1"><h3 class="x">Harmonogram FENG &#8211; grudzień</h3><span data-url="/wp-content/uploads/2026/12/a.xlsx"></span></li>'
+      + '<li class="document-list doc_data document-list-item" id="2"><h3>Harmonogram FEŁ</h3><span data-url="/wp-content/uploads/2026/12/b.pdf"></span></li></ul>';
+    expect(parseScheduleList(html)).toEqual([{ title: 'Harmonogram FENG – grudzień', url: '/wp-content/uploads/2026/12/a.xlsx' }, { title: 'Harmonogram FEŁ', url: '/wp-content/uploads/2026/12/b.pdf' }]);
+  });
+
+  it('wzór regionalny: pełna data z ostatniej kolumny rozpoczęcia, pomija wiersze pomocnicze i zamknięte nabory', () => {
+    const head = ['Program', 'Działanie - kod i nazwa', 'Realizacja instrumentów terytorialnych', 'Tytuł naboru', 'Typy projektów', 'Sposób wyboru projektów', 'Wnioskodawcy - ogólni', 'Wnioskodawcy - szczegółowi', 'Dotyczy JST', 'Dotyczy MŚP', 'Przewidywana data rozpoczęcia naboru (seria)', '', '', 'Przewidywana data rozpoczęcia naboru (funkcja)', 'Data zakończenia naboru', 'Całkowity budżet naboru (PLN)', 'Obszar geograficzny', 'Instytucja, która przeprowadzi nabór'];
+    const sheets = readXlsx(xlsx({
+      'Dostępna tabela-wskazówki': [['Wskazówki']],
+      'Harmonogram FEL': [
+        ['Harmonogram naborów wniosków o dofinansowanie'], head,
+        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '15', '16', '12', '13', '14', '15', '16'],
+        ['pole jednokrotnego wyboru', 'pole jednokrotnego wyboru', '', 'pole należy wypełnić ręcznie', '', '', '', '', '', '', 'rok', 'miesiąc', 'dzień', 'pole wypełni się automatycznie', 'rrrr-mm-dd lub rrrr-mm'],
+        ['FELU', 'FELU.03.09 Ochrona bioróżnorodności', 'Nie dotyczy', 'Ochrona bioróżnorodności na obszarach', 'Działania ochronne', 'konkurencyjny', 'Przedsiębiorstwa', 'MŚP', 'Nie', 'Tak', 2027, '02', '01', '2027-02-01', 46447, '4 770 150', 'Województwo lubelskie', 'Urząd Marszałkowski'],
+        ['FELU', 'FELU.08.05 Usługi społeczne', 'Nie dotyczy', 'Usługi', 'x', 'niekonkurencyjny', 'Administracja publiczna', '', 'Tak', 'Nie', 2027, '03', '', '2027-03', '2027-04', 1000000, 'Województwo lubelskie', 'UM'],
+        ['FELU', 'FELU.06.01 Transport', 'Nie dotyczy', 'Stary nabór', 'x', 'konkurencyjny', 'JST', '', 'Tak', 'Nie', 2026, '05', '01', '2026-05-01', '2026-06-30', 1000000, 'Województwo lubelskie', 'UM'],
+      ],
+    }));
+    const calls = parseSchedule(sheets, { scope: 'regional', voivodeship: 'lubelskie', program: 'Fundusze Europejskie dla Lubelskiego', label: 'x' }, 'u', today);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ actionNo: '3.9', title: 'Ochrona bioróżnorodności na obszarach', area: 'Ochrona bioróżnorodności', startsOn: '2027-02-01', endsOn: '2027-03-01', budgetPln: 4770150, forBusiness: true, mode: 'konkurencyjny', origin: 'schedule', url: null });
+    expect(calls[1]).toMatchObject({ startsOn: '2027-03-01', endsOn: '2027-04-01', dateNote: 'start: marzec 2027', forBusiness: false });
+  });
+
+  it('wzór krajowy i odrzucanie naborów znanych z zestawienia miesięcznego', () => {
+    const sheets = readXlsx(xlsx({ Harmonogram: [
+      ['Harmonogram naborów wniosków o dofinansowanie dla programu FENG'],
+      ['Priorytet', 'Działanie', 'Tytuł naboru', 'Typy projektów', 'Wnioskodawcy', 'Data początkowa', 'Data końcowa', 'Kwota dofinansowania', 'Obszar geograficzny', 'Instytucja przyjmująca wnioski', 'Sposób wyboru projektów'],
+      ['(numer i nazwa priorytetu)', '(numer i nazwa działania)', '(jeśli…)', '', '', '(termin)', '(termin)'],
+      ['1. priorytet', 'Działanie 1.1 Ścieżka SMART', 'Nabór dla konsorcjów.', 'B+R', 'konsorcja przedsiębiorstw', '2.12.2026', '29.01.2027', 350000000, 'cały kraj', 'NCBR', 'nabór konkurencyjny'],
+      ['1. priorytet', 'Działanie 1.1 Ścieżka SMART', 'Nabór dla pojedynczych firm.', 'B+R', 'pojedyncze MŚP', '21.01.2027', '16.03.2027', 500000000, 'cały kraj', 'PARP', 'nabór konkurencyjny'],
+    ] }));
+    const target = { scope: 'national' as const, voivodeship: null, program: 'Fundusze Europejskie dla Nowoczesnej Gospodarki', label: 'x' };
+    const calls = parseSchedule(sheets, target, 'u', today);
+    expect(calls.map((c) => [c.actionNo, c.startsOn, c.endsOn, c.budgetPln, c.forBusiness])).toEqual([['1.1', '2026-12-02', '2027-01-29', 350000000, true], ['1.1', '2027-01-21', '2027-03-16', 500000000, true]]);
+    const list = [{ ...calls[0]!, origin: 'list' as const, id: 'z', title: 'Ścieżka SMART (nabór dla konsorcjów)' }];
+    expect(dropKnown(calls, list).map((c) => c.startsOn)).toEqual(['2027-01-21']);
+  });
+});
+
+describe('lista projektów 2014–2020', async () => {
+  const { xlsxRows } = await import('../src/grants/xlsx-stream.js');
+  const { govAttachments, list2014PageCandidates } = await import('../src/grants/sources.js');
+
+  it('strumieniowy odczyt XLSX zachowuje kolumny', async () => {
+    const buf = xlsx({ Lista: [['Lista projektów 2014-2020'], ['Tytuł projektu', 'Nazwa beneficjenta', 'Numer projektu', 'Data rozpoczęcia projektu'], ['Projekt & co', 'ACME SP. Z O.O.', 'POIR.01.01-00-0001/15', 42370]] });
+    const rows: string[][] = [];
+    for await (const r of xlsxRows(buf)) rows.push(r);
+    expect(rows[2]).toEqual(['Projekt & co', 'ACME SP. Z O.O.', 'POIR.01.01-00-0001/15', '42370']);
+    const cols = projectColumns(rows[1]!);
+    expect(cols).toMatchObject({ title: 0, beneficiary: 1, contract: 2, start: 3 });
+    const index = new NameIndex(); index.add('ACME SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', 'e1');
+    expect(matchProject(rows[2]!, cols!, index, '2014-2020')).toMatchObject({ entityId: 'e1', startsOn: '2016-01-01', period: '2014-2020' });
+  });
+
+  it('adresy stron gov.pl i załączniki', () => {
+    expect(list2014PageCandidates(new Date('2026-07-10T00:00:00Z'))[1]).toBe('https://www.gov.pl/web/fundusze-regiony/lista-projektow-realizowanych-z-funduszy-europejskich-2014-2020---30-czerwca-2026-roku');
+    const html = '<a href="/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c"><span>Lista projektów 2014-2020</span><span>xlsx 59.12MB</span></a>';
+    expect(govAttachments(html)).toEqual([{ url: 'https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c', text: 'Lista projektów 2014-2020 xlsx 59.12MB', bytes: 59.12e6 }]);
+  });
+
+  it('województwa z opisu lokalizacji bez znacznika WOJ.', () => {
+    expect(voivodeshipsOf('Kujawsko-pomorskie, Pomorskie')).toEqual(['kujawsko-pomorskie', 'pomorskie']);
+  });
+});
