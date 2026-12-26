@@ -94,7 +94,7 @@ export const search2014Log: string[] = [];
 export async function latest2014File(): Promise<{ page: string; url: string; date: string } | null> {
   const pages = process.env.GRANTS_2014_PAGE ? [process.env.GRANTS_2014_PAGE] : list2014PageCandidates();
   for (const page of pages) {
-    const res = await fetch(page, { headers: { 'user-agent': UA, accept: 'text/html' }, signal: AbortSignal.timeout(60_000) }).catch((e: Error) => ({ ok: false, status: e.name } as const));
+    const res = await fetch(page, { headers: { 'user-agent': UA, accept: 'text/html' }, signal: AbortSignal.timeout(60_000) }).catch((e: Error & { cause?: { code?: string; message?: string } }) => ({ ok: false, status: `${e.name}:${e.cause?.code ?? e.cause?.message?.slice(0, 60) ?? ''}` } as const));
     const tag = page.split('---')[1] ?? page;
     if (!res.ok) { search2014Log.push(`${tag}:${res.status}`); continue; }
     const html = await (res as Response).text();
