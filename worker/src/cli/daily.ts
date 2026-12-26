@@ -17,7 +17,7 @@ import { modeFromEnv, QuotaExceededError, withPolicies } from '../connectors/cor
 import { connect } from '../loaders/db.js';
 import { loadVatStatus } from '../loaders/vat-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
-import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue } from '../pipeline/krs-sync.js';
+import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
 import { publishSitemaps } from '../seo/publish.js';
 import { SupabaseStorageWriter } from '../seo/storage.js';
@@ -40,7 +40,8 @@ async function step(job: string, fn: () => Promise<unknown>) {
   }
 }
 
-// Plan Free Supabase: po przekroczeniu 500 MB baza przechodzi w tryb tylko do odczytu.
+// Progi rozmiaru bazy; domyślne są dla planu Free (500 MB). Plan Pro ma dysk 8 GB razem z dziennikiem WAL
+// (do 4 GB przy dużych zapisach), a powyżej 90% dysk powiększa się za dopłatą – wartości dla Pro ustawia workflow.
 //   < DB_SIZE_LIMIT_MB (450): pełny przebieg, także nowe spółki;
 //   < DB_HARD_LIMIT_MB (480): tylko aktualizacja spółek, które już są w bazie (wpisy z biuletynu), i Biała Lista VAT;
 //   powyżej: nic, co dopisuje dane. 0 wyłącza dany próg.
@@ -51,12 +52,20 @@ const sizeOk = !sizeLimitMb || mb < sizeLimitMb;
 const hardOk = !hardLimitMb || mb < hardLimitMb;
 if (!sizeOk) console.log(`Baza ma ${mb} MB (limit ${sizeLimitMb} MB): bez nowych spółek${hardOk ? ', aktualizuję tylko istniejące' : ` i bez aktualizacji (twardy limit ${hardLimitMb} MB)`}.`);
 
+// Numery z całego KRS: przy KRS_RANGE_TARGET dopełniamy kolejkę do tej liczby, inaczej stała porcja na przebieg.
+const rangeCount = async () => (process.env.KRS_RANGE_TARGET
+  ? rangeTopUp(sql, Number(process.env.KRS_RANGE_TARGET))
+  : Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000));
+
 const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 await step('krs.discover', async () => ({
   bulletin: await discoverFromBulletin(sql, isoDays(yesterday, yesterday), () => undefined),
   holders: sizeOk ? await discoverFromHolders(sql) : null,
-  // pełna baza: kolejne numery KRS (KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
-  range: sizeOk && Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000) > 0 ? await discoverRange(sql, Number(process.env.KRS_BACKFILL_PER_DAY ?? 1000)) : null,
+  // pełna baza: kolejne numery KRS (KRS_RANGE_TARGET albo KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
+  range: await (async () => {
+    const n = sizeOk ? await rangeCount() : 0;
+    return n > 0 ? discoverRange(sql, n) : null;
+  })(),
   dbMb: mb,
 }));
 if (hardOk) await step(sizeOk ? 'krs.queue' : 'krs.queue.existing', () => processQueue(sql, withPolicies(krsConnector, { store, fixturesDir }), {

@@ -48,12 +48,17 @@ export async function upsertEntity(sql: Sql, e: KrsExtract['entity'], source: 'k
     }
     await sql`update public.entity_pkd set valid_to = current_date where entity_id = ${id} and source = ${source} and valid_to is null`;
     await sql`delete from public.entity_pkd where entity_id = ${id} and source = ${source} and valid_to = current_date and valid_from = current_date`;
+    // jednym zapytaniem: przy zasilaniu całym rejestrem o tempie decyduje liczba rund do bazy
+    const rows = new Map<number, boolean>();
     for (const p of e.pkd) {
       const pkdId = byKey.get(`${p.version}:${p.code}`);
-      if (!pkdId) continue;
+      if (pkdId) rows.set(pkdId, p.isPrimary);
+    }
+    if (rows.size) {
       await sql`
         insert into public.entity_pkd (entity_id, pkd_id, is_primary, source, valid_from)
-        values (${id}, ${pkdId}, ${p.isPrimary}, ${source}, current_date)
+        select ${id}, x.pkd_id, x.is_primary, ${source}::data_source, current_date
+        from unnest(${[...rows.keys()]}::int[], ${[...rows.values()].map(String)}::text[]::boolean[]) as x(pkd_id, is_primary)
         on conflict (entity_id, pkd_id, source) do update set is_primary = excluded.is_primary, valid_to = null`;
     }
     const primary = e.pkd.find((p) => p.isPrimary);
@@ -114,9 +119,11 @@ export async function loadKrsExtract(sql: Sql, x: KrsExtract, opts: { source?: '
     const seen = new Set<string>();
     let added = 0;
 
-    for (const r of x.relationships) {
+    for (const rel of x.relationships) {
+      // udział spoza 0–100% to błąd przeliczenia kapitału w odpisie: zapisujemy powiązanie bez procentu
+      const r = rel.ownershipPct != null && !(rel.ownershipPct >= 0 && rel.ownershipPct <= 100) ? { ...rel, ownershipPct: null } : rel;
       const holder = await holderIds(t, r, x.entity.krs ?? entityId);
-      if (!holder) continue;
+      if (!holder || holder.entityId === entityId) continue; // spółka z udziałami własnymi: to nie jest powiązanie
       const key = `${r.role}|${holder.personId ?? 'e:' + holder.entityId}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -146,6 +153,37 @@ export async function loadKrsExtract(sql: Sql, x: KrsExtract, opts: { source?: '
         on conflict (entity_id, entry_no) do nothing`;
     }
     return { entityId, created, relationshipsAdded: added, relationshipsClosed: toClose.length, warnings: x.warnings };
+  });
+}
+
+/**
+ * Zapis odporny na dwa przypadki z rejestru: równoległe zapisy (zakleszczenie, ten sam nowy kod PKD albo wspólnik)
+ * oraz NIP/REGON zajęty przez inny wiersz. Jeśli to wspólnik zapisany wcześniej bez KRS, przejmujemy jego wiersz;
+ * jeśli inna spółka ma już ten numer (pomyłka w rejestrze), zapisujemy bez niego.
+ */
+export async function loadKrsExtractSafely(sql: Sql, x: KrsExtract, opts: { source?: 'krs' | 'mock'; asOf?: string } = {}): Promise<LoadResult> {
+  try {
+    return await loadKrsExtract(sql, x, opts);
+  } catch (err) {
+    const e = err as { code?: string; constraint_name?: string };
+    if (e.code !== '40P01' && e.code !== '23505') throw err;
+    if (e.constraint_name !== 'entity_nip_key' && e.constraint_name !== 'entity_regon_key') return loadKrsExtract(sql, x, opts);
+    const { krs, nip, regon } = x.entity;
+    if (krs) {
+      const adopted = await sql`
+        update public.entity set krs = ${krs}, registry = ${x.entity.registry ?? 'krs_p'}
+        where id = (select id from public.entity where krs is null and (nip = ${nip ?? null} or regon = ${regon ?? null}) limit 1)
+          and not exists (select 1 from public.entity o where o.krs = ${krs}) returning id`;
+      if (adopted.length) return loadAdopted(sql, x, opts);
+    }
+    return loadKrsExtract(sql, { ...x, entity: { ...x.entity, nip: null, regon: null } }, opts);
+  }
+}
+
+async function loadAdopted(sql: Sql, x: KrsExtract, opts: { source?: 'krs' | 'mock'; asOf?: string }): Promise<LoadResult> {
+  return loadKrsExtract(sql, x, opts).catch((e: { code?: string }) => {
+    if (e.code === '23505') return loadKrsExtract(sql, { ...x, entity: { ...x.entity, nip: null, regon: null } }, opts);
+    throw e;
   });
 }
 
