@@ -41,7 +41,7 @@ interface CurrentRow {
  * Dla spółek w bazie: osoby, których ostatnie zdarzenie w MSiG to wpis (add),
  * dopasowuje do osób zanonimizowanych z API KRS (revealPerson).
  */
-export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: number; maxMinutes?: number } = {}) {
+export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: number; maxMinutes?: number; concurrency?: number } = {}) {
   const rows = await sql<CurrentRow[]>`
     with ranked as (
       select e.*, row_number() over (
@@ -55,23 +55,27 @@ export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: num
     from ranked r
     join public.entity en on en.krs = r.krs
     where r.rn = 1 and r.op = 'add' and r.revealed_at is null
-    -- partiami (limit): losowa kolejność, żeby niedopasowane osoby nie blokowały reszty w kolejnych przebiegach
-    order by ${opts.limit ? sql`random()` : sql`r.krs`}
+    -- partiami (limit): najpierw wspólnicy, a w obrębie grupy losowo, żeby niedopasowane osoby nie blokowały reszty w kolejnych przebiegach
+    order by ${opts.limit ? sql`(r.role = 'shareholder') desc, random()` : sql`r.krs`}
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}`;
   const stats: Record<string, number> = {};
   const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
-  for (const r of rows) {
-    if (Date.now() >= deadline) break;
-    const res = await revealPerson(sql, r.entity_id, {
-      firstName: r.first_name, secondNames: r.second_names, lastName: r.last_name, lastNameAlt: r.last_name_alt,
-      peselHmac: r.pesel_hmac, peselFirstDigit: r.pesel_first_digit,
-    }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.function_title, msigEventId: r.id } }).catch((e: { code?: string }) => {
-      // krok działa równolegle z zapisem odpisów: zakleszczoną osobę bierze następny przebieg
-      if (e.code === '40P01' || e.code === '23505') return { action: 'conflict', personId: null } as const;
-      throw e;
-    });
-    stats[res.action] = (stats[res.action] ?? 0) + 1;
-    if (res.personId) await sql`update etl.msig_person_event set person_id = ${res.personId}, revealed_at = now() where id = ${r.id}`;
-  }
+  const work = [...rows];
+  const worker = async () => {
+    for (let r = work.shift(); r && Date.now() < deadline; r = work.shift()) {
+      const res = await revealPerson(sql, r.entity_id, {
+        firstName: r.first_name, secondNames: r.second_names, lastName: r.last_name, lastNameAlt: r.last_name_alt,
+        peselHmac: r.pesel_hmac, peselFirstDigit: r.pesel_first_digit,
+      }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.function_title, msigEventId: r.id } }).catch((e: { code?: string }) => {
+        // krok działa równolegle z zapisem odpisów: zakleszczoną osobę bierze następny przebieg
+        if (e.code === '40P01' || e.code === '23505') return { action: 'conflict', personId: null } as const;
+        throw e;
+      });
+      stats[res.action] = (stats[res.action] ?? 0) + 1;
+      if (res.personId) await sql`update etl.msig_person_event set person_id = ${res.personId}, revealed_at = now() where id = ${r.id}`;
+    }
+  };
+  // kilka osób naraz, bo każda to kilka rund do odległej bazy
+  await Promise.all(Array.from({ length: opts.concurrency ?? 1 }, worker));
   return stats;
 }
