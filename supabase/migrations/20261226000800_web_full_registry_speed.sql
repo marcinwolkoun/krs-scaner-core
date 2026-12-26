@@ -395,7 +395,7 @@ begin
          array_agg(below::bigint order by v) as below, array_agg(same order by v) as same
   from c group by 1, 2, 3;
   -- mediana jak percentile_cont(0.5): średnia z dwóch środkowych wartości
-  update _dist d set median = (d.vals[width_bucket((d.n - 1) / 2, d.below)] + d.vals[width_bucket(d.n / 2, d.below)]) / 2;
+  update _dist d set median = (d.vals[width_bucket((d.n - 1) / 2, d.below)] + d.vals[width_bucket(d.n / 2, d.below)]) / 2 where true;
   update _dist d set median = (current_date - date '1970-01-01' - d.median) / 365.25 where d.metric = 'age';
   insert into etl.web_dist as t select * from _dist
   on conflict (scope, key, metric) do update set n = excluded.n, median = excluded.median, vals = excluded.vals, below = excluded.below, same = excluded.same
