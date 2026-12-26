@@ -31,13 +31,30 @@ jobs:
               return code, txt, time.time() - t
           def req(crit):
               return f'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ns="{NS}" xmlns:ns1="{NS1}"><soap:Header/><soap:Body><ns:PobierzInformacjeOSpolkachIBeneficjentach><{D}><ns1:SzczegolyWniosku>{crit}</ns1:SzczegolyWniosku></{D}></ns:PobierzInformacjeOSpolkachIBeneficjentach></soap:Body></soap:Envelope>'
-          for i, crit in enumerate(['<ns1:KRS>0000466256</ns1:KRS>', '<ns1:NIP>7391399149</ns1:NIP>', '<ns1:KRS>0000028860</ns1:KRS>', '<ns1:KRS>0000751729</ns1:KRS>', '<ns1:KRS>0000823007</ns1:KRS>', '<ns1:KRS>0000790640</ns1:KRS>']):
-              code, txt, dt = call(req(crit), 'application/soap+xml;charset=UTF-8')
+          BASE = 'https://bramka-crbr.mf.gov.pl:5058'
+          OLD = '/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2019/07/01'
+          krs = '<ns1:KRS>0000028860</ns1:KRS>'
+          S12 = 'application/soap+xml;charset=UTF-8'
+          act = f';action="{NS}/PobierzInformacjeOSpolkachIBeneficjentach"'
+          new = U
+          tests = [
+            ('GET wsdl', new + '?wsdl', None, S12),
+            ('nowy, bez action', new, req(krs), S12),
+            ('nowy, action', new, req(krs), S12 + act),
+            ('nowy, NIP', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12 + act),
+            ('nowy, D z przestrzenia ns', new, req(krs).replace('<' + D, '<ns:' + D).replace('</' + D, '</ns:' + D), S12 + act),
+            ('nowy, SOAP 1.1', new, req(krs).replace('http://www.w3.org/2003/05/soap-envelope', 'http://schemas.xmlsoap.org/soap/envelope/'), 'text/xml;charset=UTF-8'),
+            ('stary 2019/07/01', BASE + OLD, req(krs).replace('2022/02/01', '2019/07/01'), S12),
+            ('nieistniejaca sciezka', BASE + '/nie-ma', req(krs), S12),
+          ]
+          for name, url, body, ct in tests:
+              U = url
+              code, txt, dt = call(body, ct)
               tags = collections.Counter(re.findall(r'<(?:\w+:)?([A-Za-z]\w*)[\s>/]', txt))
               status = re.findall(r'<(?:\w+:)?Status>([A-Za-z]+)<', txt)
-              print(i, code, f'{dt:.2f}s', len(txt), status, dict(tags))
+              print('##', name, '|', code, f'{dt:.2f}s', len(txt), status, dict(tags))
               if 'Fault' in tags:
-                  print('  fault:', re.sub(r'\d', '#', re.sub(r'<[^>]+>', ' ', txt))[:300])
+                  print('##   fault:', re.sub(r'\s+', ' ', re.sub(r'\d', '#', re.sub(r'<[^>]+>', ' ', txt)))[:200])
               time.sleep(1)
           PY
           python3 p.py
