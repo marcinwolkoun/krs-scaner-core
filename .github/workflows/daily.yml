@@ -2,7 +2,7 @@
 # Dostęp do bazy bez stałego hasła: token OIDC GitHuba -> funkcja Supabase etl-credentials
 # -> rola etl_run_<przebieg> (członek etl_worker) z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
 # Wyniki kroków zapisują się w etl.run. Od 26.12.2026 (plan Pro) zasilamy bazę całym rejestrem: przebieg co 2 h,
-# kolejka KRS do 80 min (repo publiczne: minuty Actions bez limitu). Hasło roli jest ważne 2 h, więc przebieg musi być krótszy.
+# kolejka KRS do 92 min (repo publiczne: minuty Actions bez limitu). Hasło roli jest ważne 2 h, więc przebieg musi być krótszy.
 # Po zebraniu całości wystarczy wrócić do 3 przebiegów dziennie po 40 min.
 name: Codzienny cykl ETL
 
@@ -13,7 +13,7 @@ on:
     inputs:
       krs_limit:
         description: 'Ile odpisów KRS pobrać w tym przebiegu'
-        default: '20000'
+        default: '26000'
   push:
     branches: [main]
     paths: ['.github/workflows/daily.yml']
@@ -29,7 +29,7 @@ permissions:
 jobs:
   daily:
     runs-on: ubuntu-latest
-    timeout-minutes: 115 # kolejka KRS 80 min + osoby z MSiG do 10 + VAT do 12 + agregaty i odświeżenie strony
+    timeout-minutes: 115 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem agregaty i odświeżenie strony
     defaults:
       run:
         working-directory: worker
@@ -37,14 +37,17 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       CONNECTOR_KRS_MODE: live
       CONNECTOR_VAT_WHITELIST_MODE: live
-      DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '20000' }}
+      DAILY_KRS_LIMIT: ${{ github.event.inputs.krs_limit || '26000' }}
       VAT_WHITELIST_DAILY_QUOTA: '90'
       RAW_DOCUMENT_PAYLOAD: none
       DB_POOL: '9' # rola przebiegu ma limit 10 połączeń
       KRS_CONCURRENCY: '9'
       KRS_RPS: '4'
       KRS_MAX_IN_FLIGHT: '6'
-      KRS_QUEUE_MAX_MINUTES: '80'
+      KRS_QUEUE_MAX_MINUTES: '92'
+      KRS_TOTAL_MINUTES: '99' # kolejka + historia z odpisów pełnych
+      MSIG_REVEAL_LIMIT: '2000'
+      MSIG_REVEAL_MAX_MINUTES: '95'
       KRS_RANGE_TARGET: '40000'
       # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 4–5 GB.
       DB_SIZE_LIMIT_MB: '5000'

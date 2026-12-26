@@ -41,7 +41,7 @@ interface CurrentRow {
  * Dla spółek w bazie: osoby, których ostatnie zdarzenie w MSiG to wpis (add),
  * dopasowuje do osób zanonimizowanych z API KRS (revealPerson).
  */
-export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: number } = {}) {
+export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: number; maxMinutes?: number } = {}) {
   const rows = await sql<CurrentRow[]>`
     with ranked as (
       select e.*, row_number() over (
@@ -59,11 +59,17 @@ export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: num
     order by ${opts.limit ? sql`random()` : sql`r.krs`}
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}`;
   const stats: Record<string, number> = {};
+  const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
   for (const r of rows) {
+    if (Date.now() >= deadline) break;
     const res = await revealPerson(sql, r.entity_id, {
       firstName: r.first_name, secondNames: r.second_names, lastName: r.last_name, lastNameAlt: r.last_name_alt,
       peselHmac: r.pesel_hmac, peselFirstDigit: r.pesel_first_digit,
-    }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.function_title, msigEventId: r.id } });
+    }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.function_title, msigEventId: r.id } }).catch((e: { code?: string }) => {
+      // krok działa równolegle z zapisem odpisów: zakleszczoną osobę bierze następny przebieg
+      if (e.code === '40P01' || e.code === '23505') return { action: 'conflict', personId: null } as const;
+      throw e;
+    });
     stats[res.action] = (stats[res.action] ?? 0) + 1;
     if (res.personId) await sql`update etl.msig_person_event set person_id = ${res.personId}, revealed_at = now() where id = ${r.id}`;
   }
