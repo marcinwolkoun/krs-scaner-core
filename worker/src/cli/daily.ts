@@ -88,6 +88,7 @@ if (sizeOk && process.env.KRS_TOTAL_MINUTES) await step('krs.history', () => syn
 // Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
 const revealStep = () => step('msig.reveal', () => revealFromMsig(sql, {
   limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300), maxMinutes: Number(process.env.MSIG_REVEAL_MAX_MINUTES ?? 60),
+  concurrency: Number(process.env.MSIG_REVEAL_CONCURRENCY ?? 1),
 }));
 // Biała Lista VAT: raz na dobę (UTC), paczkami po 30 NIP w jednym zapytaniu (limit MF liczy zapytania).
 const vatStep = async () => { if (hardOk) await step('vat.check', async () => {
