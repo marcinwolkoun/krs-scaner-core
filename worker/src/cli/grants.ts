@@ -192,7 +192,12 @@ await step('grants.projects2014', async () => {
   // dane zamkniętego okresu: wczytujemy raz w tygodniu (dopasowanie rośnie razem z bazą spółek)
   const [prev] = await sql<{ loaded_at: Date }[]>`select loaded_at from etl.grant_source where kind = 'projects2014'`;
   if (prev && Date.now() - prev.loaded_at.getTime() < 6.5 * 864e5 && !process.env.GRANTS_FORCE) return { skipped: 'wczytane w ostatnim tygodniu' };
-  const res = await fetchWithRetry(KOHESIO_2014);
+  let res: Response;
+  try { res = await fetchWithRetry(KOHESIO_2014); } catch (e) {
+    // serwer Kohesio odmawia połączeń z GitHuba (403): nie obchodzimy tego, zapisujemy tylko powód
+    if (/HTTP 403/.test((e as Error).message)) return { skipped: 'Kohesio odmawia pobrania z serwera zasilania (HTTP 403)' };
+    throw e;
+  }
   const text = Readable.fromWeb(res.body as never).setEncoding('utf8');
   const lm = Date.parse(res.headers.get('last-modified') ?? '');
   const published = new Date(Number.isNaN(lm) ? Date.now() : lm).toISOString().slice(0, 10);
