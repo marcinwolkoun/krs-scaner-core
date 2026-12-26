@@ -1,7 +1,7 @@
 // Krótkotrwały dostęp do bazy dla codziennego workflow GitHub Actions (bez stałych sekretów).
 // 1. Workflow przesyła token OIDC GitHuba (audience "krs-scaner-etl").
 // 2. Funkcja sprawdza podpis (JWKS GitHuba) i że token wydano dla repozytorium
-//    marcinwolkoun/krs-scaner-core, gałęzi main i jednego z workflow ETL (daily.yml, msig-gastro.yml).
+//    marcinwolkoun/krs-scaner-core, gałęzi main i jednego z workflow ETL (daily.yml, msig-gastro.yml, dotacje.yml).
 // 3. Tworzy rolę etl_run_<run_id> (członek etl_worker, te same uprawnienia) z losowym hasłem
 //    ważnym 2 godziny i zwraca je tylko temu wywołaniu. Osobna rola na przebieg, bo pooler
 //    Supabase (Supavisor) zapamiętuje hasło roli i zmiana hasła tej samej roli blokuje logowanie.
@@ -10,13 +10,16 @@
 //    Vault (nazwa person_id_pepper); funkcja tworzy go losowo przy pierwszym użyciu, więc nikt go nie
 //    zna ani nie wpisuje. Role ETL nie mają dostępu do Vault. Utrata sekretu = nowe HMAC nie pasują do starych.
 // 5. Zwraca też klucz funkcji msig-proxy (Vault 'msig_proxy_key', tworzony losowo przy pierwszym użyciu).
+//    Sekrety z punktów 4–5 dostają tylko workflow, które ich używają (daily.yml, msig-gastro.yml).
 // Każde wydanie zapisuje się w etl.run (job "credentials.issue"), bez hasła i bez sekretu.
 // Wyłączenie: alter role etl_worker nologin; (funkcja wtedy odmawia), albo usunięcie tej funkcji.
 import postgres from 'npm:postgres@3.4.5';
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
 
 const REPO = 'marcinwolkoun/krs-scaner-core';
-const WORKFLOWS = ['daily.yml', 'msig-gastro.yml'].map((f) => `${REPO}/.github/workflows/${f}@refs/heads/main`);
+const ref = (f: string) => `${REPO}/.github/workflows/${f}@refs/heads/main`;
+const SECRET_WORKFLOWS = ['daily.yml', 'msig-gastro.yml'].map(ref);
+const WORKFLOWS = [...SECRET_WORKFLOWS, ref('dotacje.yml')];
 const AUDIENCE = 'krs-scaner-etl';
 const VALID_MS = 2 * 60 * 60 * 1000;
 
@@ -53,9 +56,11 @@ Deno.serve(async (req) => {
   await sql.unsafe(`create role ${user} login bypassrls connection limit 10 password '${password}' valid until '${validUntil}' in role etl_worker`);
   await sql`insert into etl.run (job, finished_at, status, stats)
     values ('credentials.issue', now(), 'ok', ${sql.json({ user, workflow: claims.workflow, run_id: claims.run_id, sha: claims.sha, event: claims.event_name, valid_until: validUntil })})`;
+  const base = { user, password, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil };
+  if (!SECRET_WORKFLOWS.includes(String(claims.workflow_ref))) return Response.json(base);
   const pepper = await vaultSecret('person_id_pepper', 'HMAC PESEL z archiwum MSiG (KRS Scaner)');
   const msigProxyKey = await vaultSecret('msig_proxy_key', 'Klucz funkcji msig-proxy (KRS Scaner)');
-  return Response.json({ user, password, pepper, msig_proxy_key: msigProxyKey, database: 'postgres', project_ref: 'ixrapiqmhugbofurfvzg', valid_until: validUntil });
+  return Response.json({ ...base, pepper, msig_proxy_key: msigProxyKey });
 });
 
 async function vaultSecret(name: string, description: string): Promise<string> {

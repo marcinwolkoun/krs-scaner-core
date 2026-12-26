@@ -1,0 +1,45 @@
+/**
+ * Gdzie MFiPR publikuje zestawienia: biblioteka mediów WordPressa portalu funduszeeuropejskie.gov.pl
+ * (publiczne REST API /wp-json/wp/v2/media). Co miesiąc dochodzą nowe pliki (np. NABORY_Krajowe_Programy_grudzien_aktualizacja.xlsx),
+ * więc bierzemy najnowszy plik pasujący do wzorca nazwy.
+ */
+export const PORTAL = 'https://funduszeeuropejskie.gov.pl';
+const UA = 'KRS-Scaner-ETL/1.0 (+https://krs-scaner.marcinwolkoun.workers.dev/o-danych)';
+
+export interface MediaFile { url: string; date: string; size: number | null }
+export type SourceKind = 'national' | 'regional' | 'interreg' | 'projects';
+
+const PATTERNS: Record<SourceKind, { search: string; file: RegExp; minSize?: number }> = {
+  national: { search: 'nabory krajowe programy', file: /\/nabory_krajowe_programy[^/]*\.xlsx$/i },
+  regional: { search: 'nabory programy regionalne', file: /\/nabory_programy_regionalne[^/]*\.xlsx$/i },
+  interreg: { search: 'nabory interreg', file: /\/[^/]*nabory_tabela_interreg[^/]*\.xlsx$/i },
+  // pełna lista (~150 MB); małe pliki o podobnej nazwie to wycinki pojedynczych programów
+  projects: { search: 'Lista_projektow_FE_2021_2027', file: /\/lista_projektow_fe_2021_2027_[^/]*\.csv$/i, minSize: 20_000_000 },
+};
+
+export async function fetchWithRetry(url: string, init: RequestInit = {}, tries = 3): Promise<Response> {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, { ...init, headers: { 'user-agent': UA, ...init.headers }, signal: init.signal ?? AbortSignal.timeout(10 * 60_000) });
+      if (res.ok) return res;
+      last = new Error(`${url}: HTTP ${res.status}`);
+      if (res.status < 500 && res.status !== 429) break;
+    } catch (e) { last = e; }
+    await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+  }
+  throw last instanceof Error ? last : new Error(String(last));
+}
+
+/** Najnowszy plik danego rodzaju (wg daty publikacji w bibliotece mediów). */
+export async function latestFile(kind: SourceKind): Promise<MediaFile | null> {
+  const p = PATTERNS[kind];
+  const qs = new URLSearchParams({ search: p.search, per_page: '50', orderby: 'date', order: 'desc', _fields: 'date,source_url,media_details' });
+  const res = await fetchWithRetry(`${PORTAL}/wp-json/wp/v2/media?${qs}`, { signal: AbortSignal.timeout(60_000) });
+  const items = (await res.json()) as { date: string; source_url: string; media_details?: { filesize?: number } }[];
+  const hit = items
+    .map((m) => ({ url: m.source_url, date: m.date, size: m.media_details?.filesize ?? null }))
+    .filter((m) => p.file.test(m.url) && (!p.minSize || (m.size ?? 0) >= p.minSize))
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  return hit ?? null;
+}

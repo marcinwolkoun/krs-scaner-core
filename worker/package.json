@@ -22,7 +22,8 @@
     "daily": "tsx src/cli/daily.ts",
     "push:supabase": "tsx src/cli/push-supabase.ts",
     "pkd:import": "tsx src/cli/pkd-import.ts",
-    "msig:pkd": "tsx src/cli/msig-pkd.ts"
+    "msig:pkd": "tsx src/cli/msig-pkd.ts",
+    "grants": "tsx src/cli/grants.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",
