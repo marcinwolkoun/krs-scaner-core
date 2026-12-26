@@ -6,6 +6,7 @@
  * (w tym osoby fizyczne prowadzące działalność) nie są zapisywane ani wypisywane w logach (repo i logi są publiczne).
  */
 import { parsePlAmount } from '../lib/pl.js';
+import { cellDate } from './calls.js';
 
 /** Wspólna postać nazwy spółki z KRS i nazwy beneficjenta. */
 export function canonName(raw: string): string {
@@ -79,28 +80,39 @@ export interface GrantProject {
 
 type Col = 'title' | 'contract' | 'beneficiary' | 'fund' | 'program' | 'priority' | 'measure' | 'total' | 'rate' | 'eu' | 'location' | 'start' | 'end';
 const COLS: [Col, RegExp][] = [
-  ['title', /^nazwa projektu/], ['contract', /^numer umowy/], ['beneficiary', /^nazwa beneficjenta/], ['fund', /^fundusz/],
-  ['program', /^program/], ['priority', /^priorytet/], ['measure', /^działanie/], ['total', /^wartość projektu/],
-  ['rate', /^poziom unijnego/], ['eu', /^dofinansowanie z ue/], ['location', /^miejsce realizacji/],
+  // 2021–2027 (CSV) i 2014–2020 (XLSX) nazywają część kolumn inaczej
+  ['title', /^(nazwa|tytuł) projektu/], ['contract', /^numer umowy/], ['beneficiary', /^(nazwa beneficjenta|beneficjent$)/],
+  ['fund', /^fundusz/], ['program', /^program/], ['priority', /^(priorytet|oś priorytetowa)/], ['measure', /^działanie/],
+  ['total', /^(wartość (projektu|ogółem|całkowita)|całkowita wartość)/], ['rate', /^(poziom unijnego|unijny poziom|poziom dofinansowania)/],
+  ['eu', /^(dofinansowanie (z )?ue|dofinansowanie unijne|współfinansowanie ue)/], ['location', /^(miejsce realizacji|lokalizacja)/],
   ['start', /^data rozpocz/], ['end', /^data zako/],
 ];
 
 /** Kolumny z wiersza nagłówka (pierwszy wiersz pliku to tytuł zestawienia). */
 export function projectColumns(header: string[]): Partial<Record<Col, number>> | null {
   const cols: Partial<Record<Col, number>> = {};
-  header.forEach((h, i) => { const x = h.trim().toLowerCase(); for (const [c, re] of COLS) if (cols[c] === undefined && re.test(x)) cols[c] = i; });
+  const low = header.map((h) => h.replace(/\s+/g, ' ').trim().toLowerCase());
+  low.forEach((x, i) => { for (const [c, re] of COLS) if (cols[c] === undefined && re.test(x)) cols[c] = i; });
+  if (cols.contract === undefined) { const i = low.findIndex((x) => /^(nr umowy|(numer|nr) projektu)/.test(x)); if (i >= 0) cols.contract = i; }
   return cols.beneficiary !== undefined && cols.contract !== undefined && cols.title !== undefined ? cols : null;
 }
+
+const VOIVODESHIPS = ['dolnośląskie', 'kujawsko-pomorskie', 'lubelskie', 'lubuskie', 'łódzkie', 'małopolskie', 'mazowieckie', 'opolskie',
+  'podkarpackie', 'podlaskie', 'pomorskie', 'śląskie', 'świętokrzyskie', 'warmińsko-mazurskie', 'wielkopolskie', 'zachodniopomorskie'];
 
 /** "WOJ.: LUBELSKIE, POW.: …, GM.: … | WOJ.: PODLASKIE, …" -> ['lubelskie', 'podlaskie'] */
 export function voivodeshipsOf(location: string): string[] {
   const out = new Set<string>();
   for (const m of location.matchAll(/WOJ\.:\s*([^,|]+)/gi)) out.add(m[1]!.trim().toLowerCase());
+  if (!out.size) {
+    const low = location.toLowerCase();
+    for (const v of VOIVODESHIPS) if (new RegExp(`(^|[^\\p{L}-])${v}($|[^\\p{L}-])`, 'u').test(low)) out.add(v);
+  }
   if (!out.size && /cały kraj|caly kraj|polska/i.test(location)) out.add('cały kraj');
   return [...out];
 }
 
-const iso = (s: string | undefined) => (/^\d{4}-\d{2}-\d{2}/.test(s ?? '') ? s!.slice(0, 10) : null);
+const iso = (s: string | undefined) => (s ? cellDate(s) : null);
 const txt = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim() || null;
 
 /** Wiersz listy projektów -> projekt spółki z bazy albo null (brak jednoznacznego dopasowania). */
