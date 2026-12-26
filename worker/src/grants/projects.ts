@@ -76,6 +76,10 @@ export interface GrantProject {
   startsOn: string | null;
   endsOn: string | null;
   period: string;
+  /** waluta kwot: lista MFiPR 2021–2027 podaje złote, Kohesio (2014–2020) euro */
+  currency: 'PLN' | 'EUR';
+  /** jak przypisaliśmy beneficjenta do spółki */
+  matchedBy: 'nip' | 'name';
 }
 
 type Col = 'title' | 'contract' | 'beneficiary' | 'fund' | 'program' | 'priority' | 'measure' | 'total' | 'rate' | 'eu' | 'location' | 'start' | 'end';
@@ -128,5 +132,61 @@ export function matchProject(row: string[], cols: Partial<Record<Col, number>>, 
     program: txt(at('program')), fund: txt(at('fund')), priority: txt(at('priority')), measure: txt(at('measure')),
     totalValue: parsePlAmount(at('total') ?? null), euAmount: parsePlAmount(at('eu') ?? null), euRate: parsePlAmount(at('rate') ?? null),
     voivodeships: voivodeshipsOf(at('location') ?? ''), startsOn: iso(at('start')), endsOn: iso(at('end')), period,
+    currency: 'PLN', matchedBy: 'name',
+  };
+}
+
+/**
+ * Projekty 2014–2020 z otwartych danych Kohesio (Komisja Europejska, plik PL-pp14-20-latest.csv, separator „,”).
+ * Plik ma NIP beneficjenta (Beneficiary_Local_Identifier), więc spółkę wskazujemy najpierw po NIP, a dopiero
+ * bez NIP po nazwie. Kwoty są w euro. Beneficjentów spoza bazy spółek (w tym osób fizycznych) nie zapisujemy.
+ */
+type KCol = 'id' | 'title' | 'start' | 'end' | 'rate' | 'total' | 'currency' | 'eu' | 'beneficiary' | 'nip' | 'fund' | 'program' | 'nuts2' | 'nuts3' | 'category';
+const KCOLS: Record<KCol, string> = {
+  id: 'operation_local_identifier', title: 'operation_name_programme_language', start: 'operation_start_date', end: 'operation_end_date',
+  rate: 'cofinancing_rate', total: 'total_eligible_expenditure_amount', currency: 'total_eligible_expenditure_currency', eu: 'project_eu_budget',
+  beneficiary: 'beneficiary_name', nip: 'beneficiary_local_identifier', fund: 'fund_name', program: 'programme_name',
+  nuts2: 'nuts2_code', nuts3: 'nuts3_code', category: 'category_label',
+};
+
+export function kohesioColumns(header: string[]): Partial<Record<KCol, number>> | null {
+  const low = header.map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+  const cols: Partial<Record<KCol, number>> = {};
+  for (const [k, name] of Object.entries(KCOLS) as [KCol, string][]) { const i = low.indexOf(name); if (i >= 0) cols[k] = i; }
+  return cols.id !== undefined && cols.beneficiary !== undefined && cols.title !== undefined ? cols : null;
+}
+
+/** Regiony NUTS 2 (wersje 2016 i 2021) -> województwo. */
+const NUTS2: Record<string, string> = {
+  PL21: 'małopolskie', PL22: 'śląskie', PL41: 'wielkopolskie', PL42: 'zachodniopomorskie', PL43: 'lubuskie', PL51: 'dolnośląskie',
+  PL52: 'opolskie', PL61: 'kujawsko-pomorskie', PL62: 'warmińsko-mazurskie', PL63: 'pomorskie', PL71: 'łódzkie', PL72: 'świętokrzyskie',
+  PL81: 'lubelskie', PL82: 'podkarpackie', PL84: 'podlaskie', PL91: 'mazowieckie', PL92: 'mazowieckie', PL12: 'mazowieckie',
+};
+
+/** Liczba w zapisie z kropką dziesiętną (Kohesio). */
+const num = (v: string | undefined) => { const t = (v ?? '').trim(); const n = Number(t); return t !== '' && Number.isFinite(n) ? n : null; };
+
+/** NIP jako 10 cyfr (bez kresek, prefiksu PL); inny identyfikator -> null. */
+export function nipOf(raw: string | undefined): string | null {
+  const d = (raw ?? '').replace(/^PL/i, '').replace(/[\s-]/g, '');
+  return /^\d{10}$/.test(d) ? d : null;
+}
+
+export function matchKohesio(row: string[], cols: Partial<Record<KCol, number>>, byName: NameIndex, byNip: Map<string, string | null>): GrantProject | null {
+  const at = (c: KCol) => (cols[c] === undefined ? undefined : row[cols[c]!]);
+  const contractNo = txt(at('id'));
+  const beneficiary = at('beneficiary');
+  if (!contractNo || !beneficiary) return null;
+  const nip = nipOf(at('nip'));
+  let entityId = nip ? byNip.get(nip) ?? null : null;
+  let matchedBy: GrantProject['matchedBy'] = 'nip';
+  if (!entityId) { entityId = byName.get(beneficiary); matchedBy = 'name'; }
+  if (!entityId) return null;
+  const voivodeships = [...new Set(`${at('nuts2') ?? ''} ${at('nuts3') ?? ''}`.split(/[^A-Z0-9]+/).map((c) => NUTS2[c.slice(0, 4)]).filter((v): v is string => !!v))];
+  const cur = (txt(at('currency')) ?? 'EUR').toUpperCase();
+  return {
+    contractNo, entityId, title: txt(at('title')) ?? contractNo, program: txt(at('program')), fund: txt(at('fund')), priority: null,
+    measure: txt(at('category')), totalValue: num(at('total')), euAmount: num(at('eu')), euRate: num(at('rate')), voivodeships, startsOn: iso(at('start')), endsOn: iso(at('end')), period: '2014-2020',
+    currency: cur === 'PLN' ? 'PLN' : 'EUR', matchedBy,
   };
 }

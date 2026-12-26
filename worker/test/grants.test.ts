@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { budgetPln, cellDate, parseCalls, voivodeshipOf } from '../src/grants/calls.js';
-import { canonName, csvRows, matchProject, NameIndex, projectColumns, voivodeshipsOf } from '../src/grants/projects.js';
+import { canonName, csvRows, kohesioColumns, matchKohesio, matchProject, NameIndex, nipOf, projectColumns, voivodeshipsOf } from '../src/grants/projects.js';
 import { readXlsx } from '../src/grants/xlsx.js';
 
 /** Najprostszy plik XLSX (zip z deflate) z arkuszami podanymi jako tablice wierszy; teksty jako sharedStrings. */
@@ -183,35 +183,27 @@ describe('harmonogramy naborów', async () => {
   });
 });
 
-describe('lista projektów 2014–2020', async () => {
-  const { xlsxRows } = await import('../src/grants/xlsx-stream.js');
-  const { govAttachments, list2014PageCandidates } = await import('../src/grants/sources.js');
-
-  it('strumieniowy odczyt XLSX zachowuje kolumny', async () => {
-    const buf = xlsx({ Lista: [['Lista projektów 2014-2020'], ['Tytuł projektu', 'Nazwa beneficjenta', 'Numer projektu', 'Data rozpoczęcia projektu'], ['Projekt & co', 'ACME SP. Z O.O.', 'POIR.01.01-00-0001/15', 42370]] });
+describe('projekty 2014–2020 z Kohesio', () => {
+  const HEAD = 'Operation_Unique_Identifier,Operation_Local_Identifier,Operation_Name_English,Operation_Name_Programme_Language,Country,Operation_Start_Date,Operation_End_Date,Cofinancing_Rate,Total_Eligible_Expenditure_amount,Total_Eligible_Expenditure_Currency,Project_EU_Budget,Beneficiary_Unique_Identifier,Beneficiary_Name,Beneficiary_Local_Identifier,Category_Of_Intervention,Category_Label,Fund_Code,Fund_Name,Programme_Code,Programme_Name,NUTS1_Code,NUTS2_Code,NUTS3_Code';
+  it('dopasowuje po NIP, bez NIP po nazwie; kwoty w euro, województwo z NUTS', async () => {
+    const csv = `${HEAD}\n`
+      + 'Q1,RPSW.08.05.01-26-0067/19,School,"Szkolny punkt, informacja",Poland,01/09/2020,31/08/2022,85.0,229291.33,EUR,194897.63,Q2,INNA NAZWA SP. Z O.O.,959-154-19-78,118.0,"Education, ""dual""",ESF,European Social Fund,2014PL16M2OP013,Świętokrzyskie Voivodeship,,,PL721\n'
+      + 'Q3,POIR.01.01-00-0001/15,X,Projekt B+R,Poland,01/01/2016,31/12/2018,50.0,1000000,EUR,500000,Q4,ACME SP. Z O.O.,,1,R&D,ERDF,ERDF,2014PL16RFOP001,Smart Growth,,PL91,PL911\n'
+      + 'Q5,POWR.01.01-00-0002/15,Y,Osoba,Poland,01/01/2016,31/12/2018,50.0,10,EUR,5,Q6,Jan Kowalski,,1,x,ESF,ESF,c,p,,,\n';
     const rows: string[][] = [];
-    for await (const r of xlsxRows(buf)) rows.push(r);
-    expect(rows[2]).toEqual(['Projekt & co', 'ACME SP. Z O.O.', 'POIR.01.01-00-0001/15', '42370']);
-    const cols = projectColumns(rows[1]!);
-    expect(cols).toMatchObject({ title: 0, beneficiary: 1, contract: 2, start: 3 });
-    const index = new NameIndex(); index.add('ACME SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', 'e1');
-    expect(matchProject(rows[2]!, cols!, index, '2014-2020')).toMatchObject({ entityId: 'e1', startsOn: '2016-01-01', period: '2014-2020' });
-  });
-
-  it('adresy stron gov.pl i załączniki', () => {
-    expect(list2014PageCandidates(new Date('2026-07-10T00:00:00Z'))[1]).toBe('https://www.gov.pl/web/fundusze-regiony/lista-projektow-realizowanych-z-funduszy-europejskich-2014-2020---30-czerwca-2026-roku');
-    const html = '<a href="/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c"><span>Lista projektów 2014-2020</span><span>xlsx 59.12MB</span></a>';
-    expect(govAttachments(html)).toEqual([{ url: 'https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c', text: 'Lista projektów 2014-2020 xlsx 59.12MB', bytes: 59.12e6 }]);
+    for await (const r of csvRows((async function* () { yield csv; })(), ',')) rows.push(r);
+    const cols = kohesioColumns(rows[0]!)!;
+    expect(cols).toMatchObject({ id: 1, beneficiary: 12, nip: 13 });
+    const byName = new NameIndex(); byName.add('ACME SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', 'e2');
+    const byNip = new Map([['9591541978', 'e1']]);
+    const a = matchKohesio(rows[1]!, cols, byName, byNip)!;
+    expect(a).toMatchObject({ entityId: 'e1', matchedBy: 'nip', currency: 'EUR', euAmount: 194897.63, euRate: 85, startsOn: '2020-09-01', endsOn: '2022-08-31', voivodeships: ['świętokrzyskie'], title: 'Szkolny punkt, informacja', measure: 'Education, "dual"', period: '2014-2020' });
+    expect(matchKohesio(rows[2]!, cols, byName, byNip)).toMatchObject({ entityId: 'e2', matchedBy: 'name', voivodeships: ['mazowieckie'] });
+    expect(matchKohesio(rows[3]!, cols, byName, byNip)).toBeNull();
+    expect(nipOf('PL 959-154-19-78')).toBe('9591541978');
   });
 
   it('województwa z opisu lokalizacji bez znacznika WOJ.', () => {
     expect(voivodeshipsOf('Kujawsko-pomorskie, Pomorskie')).toEqual(['kujawsko-pomorskie', 'pomorskie']);
-  });
-});
-
-describe('załączniki gov.pl z pełnym adresem', async () => {
-  const { govAttachments } = await import('../src/grants/sources.js');
-  it('przyjmuje adres bezwzględny', () => {
-    expect(govAttachments('<a class="file-download" href="https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c">Lista.xlsx 1,5 MB</a>')[0]).toMatchObject({ url: 'https://www.gov.pl/attachment/3efa0dee-9756-4ba5-b710-f706b402f75c', bytes: 1.5e6 });
   });
 });
