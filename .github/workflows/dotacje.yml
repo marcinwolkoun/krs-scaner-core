@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts']
+    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts']
 
 concurrency:
   group: etl-dotacje
@@ -56,3 +56,6 @@ jobs:
       - run: npm ci
       - name: Nabory i dotacje przyznane
         run: npm run grants
+      - name: Ostrzeżenia publiczne KNF
+        if: ${{ !cancelled() }}
+        run: npm run knf

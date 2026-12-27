@@ -23,6 +23,7 @@
     "push:supabase": "tsx src/cli/push-supabase.ts",
     "pkd:import": "tsx src/cli/pkd-import.ts",
     "msig:pkd": "tsx src/cli/msig-pkd.ts",
+    "knf": "tsx src/cli/knf.ts",
     "grants": "tsx src/cli/grants.ts",
     "bzp": "tsx src/cli/bzp.ts"
   },
