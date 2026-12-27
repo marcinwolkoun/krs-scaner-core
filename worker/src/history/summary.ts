@@ -21,6 +21,10 @@ export interface HistorySummary {
   holders: [krs: string, name: string, shares: string | null, from: string | null, to: string | null][];
 }
 
+/** Przy współwłasności sąd dopisuje, z kim: nazwisk współwłaścicieli nie przenosimy, zostaje liczba i wartość udziałów. */
+export const sharesOnly = (t: string): string =>
+  t.replace(/[\s,;(–-]*(?:(?:we|na|w|jako)\s+)*(?:współ|wspóln|małż|ustawow|majątk|spadk|łącznie z|razem z).*$/iu, '').slice(0, 200);
+
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const list = (x: unknown): Obj[] => (Array.isArray(x) ? x.filter(isObj) : []);
 const text = (x: unknown) => (x == null ? '' : String(x).replace(/\s+/g, ' ').trim());
@@ -80,7 +84,7 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
       const id = krsNo.padStart(10, '0');
       if (nameV.some((v) => v.nrWpisuWykr == null)) { active.add(id); continue; }
       const from = Math.min(...nameV.map((v) => Number(v.nrWpisuWprow))), to = Math.max(...nameV.map((v) => Number(v.nrWpisuWykr)));
-      holders.push([id, name, text(list(m.posiadaneUdzialy).at(-1)?.posiadaneUdzialy).slice(0, 200) || null, dateOf(from), dateOf(to)]);
+      holders.push([id, name, sharesOnly(text(list(m.posiadaneUdzialy).at(-1)?.posiadaneUdzialy)) || null, dateOf(from), dateOf(to)]);
     }
   }
 

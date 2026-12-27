@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeHistory } from '../src/history/summary.js';
+import { summarizeHistory, sharesOnly } from '../src/history/summary.js';
 
 const v = (o: object, from: number, to?: number) => ({ ...o, nrWpisuWprow: String(from), ...(to ? { nrWpisuWykr: String(to) } : {}) });
 const odpis = {
@@ -39,4 +39,9 @@ describe('skrót historii z odpisu pełnego', () => {
     expect(JSON.stringify(h)).not.toMatch(/K\*|8\*|pesel/i);
   });
   it('odrzuca odpowiedź, która nie jest odpisem', () => expect(summarizeHistory({ status: 404 })).toBeNull());
+});
+
+it('udziały byłego wspólnika bez nazwisk współwłaścicieli', () => {
+  expect(sharesOnly('10 UDZIAŁÓW O WARTOŚCI 5 000 ZŁ WE WSPÓŁWŁASNOŚCI Z JANEM TESTOWYM')).toBe('10 UDZIAŁÓW O WARTOŚCI 5 000 ZŁ');
+  expect(sharesOnly('100 UDZIAŁÓW')).toBe('100 UDZIAŁÓW');
 });
