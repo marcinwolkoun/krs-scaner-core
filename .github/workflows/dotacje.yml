@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts']
+    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts', 'worker/src/sankcje/**', 'worker/src/cli/sankcje.ts']
 
 concurrency:
   group: etl-dotacje
@@ -59,4 +59,7 @@ jobs:
       - name: Ostrzeżenia publiczne KNF
         if: ${{ !cancelled() }}
         run: npm run knf
-      # Listy sankcyjnej MSWiA (npm run sankcje) tu nie ma: gov.pl nie odpowiada serwerom GitHuba (ETIMEDOUT, 27.12.2026).
+      # Czyta plik z gałęzi dane-sankcje; gov.pl nie odpowiada serwerom GitHuba, więc wysyła go komputer (tools/sankcje).
+      - name: Polska lista sankcyjna MSWiA
+        if: ${{ !cancelled() }}
+        run: npm run sankcje
