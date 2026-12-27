@@ -105,13 +105,14 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
   // Limit czasu: po nim nie bierzemy nowych pozycji, a niezrobione wracają do kolejki (kolejne kroki zdążą się wykonać).
   const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
   const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
-  const batch = await sql<{ krs: string }[]>`
+  const batch = await sql<{ krs: string; priority: number }[]>`
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
     where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
                     and (${!!opts.onlyExisting} = false or exists (select 1 from public.entity e where e.krs = etl.krs_queue.krs::bpchar))
                   order by priority, next_due_at limit ${opts.limit} for update skip locked)
-    returning krs`;
-  const work = [...batch];
+    returning krs, priority`;
+  // „returning” nie zachowuje kolejności z podzapytania, a w limicie czasu mieści się tylko część partii
+  const work = [...batch].sort((a, b) => a.priority - b.priority);
   let breakerWaits = 0;
   const worker = async () => {
     for (let item = work.shift(); item; item = work.shift()) {
