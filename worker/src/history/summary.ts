@@ -12,7 +12,7 @@ export interface HistorySummary {
   krs: string; entry_no: number; as_of: string | null; entries: number;
   fs_period: string | null; fs_entry: string | null;
   /** stan z działu 6; o wykreśleniu decyduje odpis aktualny */
-  status: 'active' | 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring';
+  status: 'active' | 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring' | 'suspended';
   status_since: string | null;
   data: { names?: Span[]; addresses?: Span[]; capital?: Span[] };
   /** nazwy, których spółka już nie używa */
