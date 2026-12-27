@@ -32,7 +32,7 @@ jobs:
       DB_POOL: '1'
       BZP_SINCE: '2023-01-01'
       BZP_MAX_MINUTES: '95'
-      DB_SIZE_LIMIT_MB: '5000'
+      DB_SIZE_LIMIT_MB: '5800'
     steps:
       - name: Dostęp do bazy
         working-directory: .

@@ -13,12 +13,13 @@ const since = process.env.BZP_SINCE ?? '2021-01-01';
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 async function loadDay(day: string) {
-  const awards: BzpAward[] = [];
+  const byId = new Map<string, BzpAward>(); // API potrafi zwrócić to samo ogłoszenie dwa razy w jednym dniu
   let notices = 0;
   for await (const page of resultNotices(day)) {
     notices += page.length;
-    for (const n of page) { const a = toAward(n); if (a) awards.push(a); }
+    for (const n of page) { const a = toAward(n); if (a) byId.set(a.objectId, a); }
   }
+  const awards = [...byId.values()];
   const all = awards.flatMap((a) => a.winners);
   const known = await sql<{ nip: string; regon: string | null }[]>`
     select nip, regon from public.entity where nip = any(${[...new Set(all.flatMap((w) => w.nip ?? []))]}::text[])

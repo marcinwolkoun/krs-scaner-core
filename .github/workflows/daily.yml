@@ -54,9 +54,9 @@ jobs:
       MSIG_REVEAL_CONCURRENCY: '3'
       MSIG_REVEAL_MAX_MINUTES: '95'
       KRS_RANGE_TARGET: '40000'
-      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 4–5 GB.
-      DB_SIZE_LIMIT_MB: '5000'
-      DB_HARD_LIMIT_MB: '5500'
+      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 5,3 GB (pomiar 27.12: 7,5 KB na podmiot); powyżej 90% dysk rośnie za dopłatą.
+      DB_SIZE_LIMIT_MB: '5800'
+      DB_HARD_LIMIT_MB: '6200'
     steps:
       - name: Dostęp do bazy
         id: guard

@@ -35,6 +35,8 @@ export async function* resultNotices(day: string): AsyncGenerator<BzpNotice[]> {
     const page = await get(`${API}?${qs}`);
     if (page.length) yield page;
     if (page.length < PAGE) return;
+    // z kursorem API pomija PublicationDateTo i podaje dalej następny dzień; tamten dzień wczytuje się osobno
+    if (page[page.length - 1]!.publicationDate.slice(0, 10) > day) return;
     const last = page[page.length - 1]!.objectId;
     if (last === after) throw new Error('BZP: kursor SearchAfter nie działa');
     after = last;
