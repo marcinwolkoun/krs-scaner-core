@@ -13,7 +13,7 @@ export async function httpGet(url: string, opts: { timeoutMs?: number; accept?: 
   try {
     res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Accept: opts.accept ?? 'application/json', ...opts.headers }, signal });
   } catch (e) {
-    throw new HttpError('network', `GET ${url}: ${(e as Error).message}`);
+    throw Object.assign(new HttpError('network', `GET ${url}: ${(e as Error).message}`), { cause: (e as Error).cause });
   }
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));

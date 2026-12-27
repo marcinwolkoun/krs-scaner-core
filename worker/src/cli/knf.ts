@@ -25,9 +25,16 @@ try {
   await sql`update etl.run set finished_at = now(), status = 'ok', stats = ${sql.json(stats)} where id = ${run.id}`;
   console.log('knf.warnings', stats);
 } catch (e) {
-  await sql`update etl.run set finished_at = now(), status = 'failed', error = ${(e as Error).message} where id = ${run.id}`;
-  console.error('knf.warnings BŁĄD', (e as Error).message);
-  process.exitCode = 1;
+  // samo „fetch failed” niczego nie mówi: przyczyna (np. przekroczony czas połączenia) jest w cause
+  const cause = ((e as Error).cause as { code?: string } | undefined)?.code;
+  const message = `${(e as Error).message}${cause ? ` (${cause})` : ''}`;
+  await sql`update etl.run set finished_at = now(), status = 'failed', error = ${message} where id = ${run.id}`;
+  console.error('knf.warnings BŁĄD', message);
+  // jednorazowa niedostępność źródła nie jest awarią: błąd zostaje w etl.run, a przebieg kończy się błędem dopiero,
+  // gdy lista nie odświeżyła się od 7 dni (po 14 dniach strona przestaje ją pokazywać)
+  const [old] = await sql<[{ stale: boolean }]>`select coalesce(max(loaded_at) < now() - interval '7 days', false) as stale from etl.knf_warning`;
+  if (old.stale) process.exitCode = 1;
+  else console.log('::warning::knf.warnings: lista KNF nie została odświeżona');
 } finally {
   await sql.end();
 }
