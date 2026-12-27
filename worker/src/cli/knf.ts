@@ -1,35 +1,39 @@
 /**
- * Ostrzeżenia publiczne KNF -> etl.knf_warning. Jedna strona, całą listę zastępujemy w jednej transakcji,
- * więc wpis usunięty przez KNF znika też u nas. Gdy strona wygląda podejrzanie, zostaje poprzednia lista.
+ * Ostrzeżenia publiczne KNF -> etl.knf_warning. KNF nie odpowiada serwerom GitHuba, więc listę pobiera komputer
+ * (worker/src/knf/pobierz.mjs, tools/knf) do gałęzi dane-knf, a tu wczytujemy ją do bazy. Całą listę zastępujemy
+ * w jednej transakcji, więc wpis usunięty przez KNF znika też u nas. loaded_at = chwila pobrania z KNF, nie wczytania.
  *   npm run knf
  */
 import { HttpError, httpGet } from '../connectors/core/http.js';
-import { KNF_URL, parseKnfWarnings } from '../knf/warnings.js';
+import { parseKnfFile } from '../knf/file.js';
 import { connect } from '../loaders/db.js';
+
+const FILE_URL = 'https://raw.githubusercontent.com/marcinwolkoun/krs-scaner-core/dane-knf/knf.json';
 
 const sql = connect();
 const [run] = await sql<[{ id: number }]>`insert into etl.run (job) values ('knf.warnings') returning id`;
 try {
-  const { body } = await httpGet(KNF_URL, { accept: 'text/html', timeoutMs: 60_000 });
-  const { sections, entries, rows } = parseKnfWarnings(new TextDecoder().decode(body));
-  const [prev] = await sql<[{ n: number }]>`select count(*)::int as n from etl.knf_warning`;
-  if (sections < 8 || entries < 300 || rows.length < 100 || rows.length < prev.n * 0.7) {
-    throw new Error(`Lista KNF wygląda na niepełną: tabel ${sections}, wpisów ${entries}, z numerem KRS ${rows.length} (poprzednio ${prev.n})`);
+  const { body } = await httpGet(FILE_URL, { timeoutMs: 60_000 });
+  const { fetchedAt, sections, entries, rows } = parseKnfFile(new TextDecoder().decode(body));
+  const [prev] = await sql<[{ n: number; at: Date | null }]>`select count(*)::int as n, max(loaded_at) as at from etl.knf_warning`;
+  const fresh = !prev.at || fetchedAt > prev.at;
+  if (fresh) {
+    if (rows.length < prev.n * 0.7) throw new Error(`Lista KNF wygląda na niepełną: wierszy ${rows.length} (poprzednio ${prev.n})`);
+    const data = rows.map((r) => ({ krs: r.krs, kind: r.kind, started_by: r.startedBy, outcome: r.outcome, firms: r.firms, loaded_at: fetchedAt }));
+    await sql.begin(async (tx) => {
+      await tx`delete from etl.knf_warning`;
+      await tx`insert into etl.knf_warning ${tx(data)}`;
+    });
   }
-  const data = rows.map((r) => ({ krs: r.krs, kind: r.kind, started_by: r.startedBy, outcome: r.outcome, firms: r.firms }));
-  await sql.begin(async (tx) => {
-    await tx`delete from etl.knf_warning`;
-    await tx`insert into etl.knf_warning ${tx(data)}`;
-  });
-  const stats = { sections, entries, rows: rows.length, companies: new Set(rows.map((r) => r.krs)).size };
+  const stats = { fetchedAt: fetchedAt.toISOString(), loaded: fresh, sections, entries, rows: rows.length, companies: new Set(rows.map((r) => r.krs)).size };
   await sql`update etl.run set finished_at = now(), status = 'ok', stats = ${sql.json(stats)} where id = ${run.id}`;
   console.log('knf.warnings', stats);
+  if (Date.now() - fetchedAt.getTime() > 9 * 86_400_000) console.log('::warning::Lista KNF ma ponad 9 dni: żaden komputer jej nie odświeżył (tools/knf/README.md).');
 } catch (e) {
   const msg = (e as Error).message;
   await sql`update etl.run set finished_at = now(), status = 'failed', error = ${msg} where id = ${run.id}`;
   console.error('knf.warnings BŁĄD', msg);
-  // KNF nie wpuszcza części serwerowni i tego nie obchodzimy: zostaje poprzednia lista, a po 14 dniach strona przestaje ją pokazywać.
-  // Błąd przebiegu zgłaszamy tylko wtedy, gdy strona odpowiedziała, ale nie dało się jej odczytać.
+  // Brak pliku lub połączenia nie psuje przebiegu dotacji: zostaje poprzednia lista. Błędem jest dopiero zły plik.
   if (e instanceof HttpError) console.log(`::warning::${msg}`);
   else process.exitCode = 1;
 } finally {
