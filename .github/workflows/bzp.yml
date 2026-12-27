@@ -1,0 +1,77 @@
+# Przetargi krajowe: ogłoszenia o wyniku z Biuletynu Zamówień Publicznych (publiczne API ezamowienia.gov.pl, do 30 zapytań/min).
+# Nowe dni codziennie, a w pozostałym czasie archiwum wstecz do BZP_SINCE; niepełne archiwum zleca następny przebieg.
+# Dostęp do bazy jak w daily.yml (funkcja etl-credentials musi mieć ten plik na liście WORKFLOWS). W logach tylko liczby.
+name: Przetargi krajowe (BZP)
+
+on:
+  schedule:
+    - cron: '25 4,16 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/bzp.yml', 'worker/src/bzp/**', 'worker/src/cli/bzp.ts']
+
+concurrency:
+  group: etl-bzp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bzp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    outputs:
+      full: ${{ steps.run.outputs.full }}
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      DB_POOL: '1'
+      BZP_SINCE: '2023-01-01'
+      BZP_MAX_MINUTES: '95'
+      DB_SIZE_LIMIT_MB: '5000'
+    steps:
+      - name: Dostęp do bazy
+        working-directory: .
+        run: |
+          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=krs-scaner-etl" | jq -r .value)
+          RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
+            https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
+          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"; DBUSER=$(jq -r .user <<<"$RESP")
+          for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
+            URL="postgresql://$DBUSER.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
+            if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$URL"; echo "DATABASE_URL=$URL" >> "$GITHUB_ENV"; exit 0
+            fi
+          done
+          echo "::error::Nie udało się połączyć z bazą."; exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - name: Ogłoszenia o wyniku postępowania
+        id: run
+        run: |
+          START=$SECONDS
+          npm run bzp
+          if [ $((SECONDS - START)) -ge 5400 ]; then echo "full=true" >> "$GITHUB_OUTPUT"; fi
+
+  nastepny:
+    needs: bzp
+    if: needs.bzp.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Zlecenie następnego przebiegu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bzp.yml --repo "$GITHUB_REPOSITORY" --ref main
