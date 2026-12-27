@@ -67,14 +67,17 @@ export async function ensurePkd(sql: Sql, version: PkdVersion, code: string, nam
     ['subclass', code, known(code, name ? titleCaseFirst(name) : `Podklasa ${code}`)],
   ];
   let parent: number | null = null;
+  // kody spoza słownika (PKD 2004 ze starych wpisów) nie trafiają do branż; patrz pkd_code.official
+  const official = version === '2007' ? PKD2007_SUBCLASSES.has(code) : PKD2025_BY_CODE.has(code);
   for (const [level, c, n] of levels) {
     const placeholder = PLACEHOLDER.test(n);
     const rows: { id: number }[] = await sql<{ id: number }[]>`
-      insert into public.pkd_code (version, code, level, section, parent_id, name)
-      values (${version}, ${c}, ${level}, ${section}, ${parent}, ${n})
+      insert into public.pkd_code (version, code, level, section, parent_id, name, official)
+      values (${version}, ${c}, ${level}, ${section}, ${parent}, ${n}, ${official})
       on conflict (version, code) do update
         set name = case when public.pkd_code.name ~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) ' and ${!placeholder}
-                        then excluded.name else public.pkd_code.name end
+                        then excluded.name else public.pkd_code.name end,
+            official = public.pkd_code.official or excluded.official
       returning id`;
     parent = rows[0]!.id;
   }
@@ -97,12 +100,13 @@ export async function importPkd2007(sql: Sql): Promise<{ inserted: number; renam
       : e.code.slice(0, 5);
     const [r] = await sql<{ created: boolean; renamed: boolean }[]>`
       with prev as (select name from public.pkd_code where version = '2007' and code = ${e.code})
-      insert into public.pkd_code (version, code, level, section, parent_id, name)
+      insert into public.pkd_code (version, code, level, section, parent_id, name, official)
       values ('2007', ${e.code}, ${e.level}, ${section},
-              (select id from public.pkd_code where version = '2007' and code = ${parentCode}), ${e.name})
+              (select id from public.pkd_code where version = '2007' and code = ${parentCode}), ${e.name}, true)
       on conflict (version, code) do update
         set name = case when public.pkd_code.name ~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) ' then excluded.name else public.pkd_code.name end,
-            parent_id = coalesce(public.pkd_code.parent_id, excluded.parent_id)
+            parent_id = coalesce(public.pkd_code.parent_id, excluded.parent_id),
+            official = true
       returning (xmax = 0) as created, coalesce((select name from prev), '') ~ '^(Sekcja|Dział|Grupa|Klasa|Podklasa) ' as renamed`;
     if (r?.created) inserted++; else if (r?.renamed) renamed++;
   }
