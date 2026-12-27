@@ -73,6 +73,25 @@ describe.skipIf(!url)('loadery (Postgres)', () => {
     expect(n).toBe(1); // ta sama osoba jako wspólnik i prezes = jeden rekord
   });
 
+  it('data „od” tylko dla zmian zauważonych między pobraniami', async () => {
+    const krs = '0099990201';
+    const base = structuredClone(odpis);
+    base.odpis.naglowekA.numerKRS = krs;
+    base.odpis.dane.dzial1.danePodmiotu.identyfikatory = {};
+    const full = base.odpis.dane.dzial1.wspolnicySpzoo;
+    base.odpis.dane.dzial1.wspolnicySpzoo = [];
+    const load = (day: string) => loadKrsExtract(sql, mapOdpis(base), { asOf: day });
+    const r = await load('2026-12-10');
+    const starts = async () => (await sql<{ role: string; d: string | null }[]>`select role::text, valid_from::text d from relationship where target_entity_id = ${r.entityId} and valid_to is null order by created_at, role`).map((x) => [x.role, x.d]);
+    expect((await starts()).every(([, d]) => d === null)).toBe(true);
+    base.odpis.dane.dzial1.wspolnicySpzoo = full.slice(0, 1); // pierwsi wspólnicy: dotąd ich nie czytaliśmy
+    await load('2026-12-11');
+    expect((await starts()).filter(([k]) => k === 'shareholder')).toEqual([['shareholder', null]]);
+    base.odpis.dane.dzial1.wspolnicySpzoo = full; // drugi wspólnik doszedł po poprzednim pobraniu
+    await load('2026-12-12');
+    expect((await starts()).filter(([k]) => k === 'shareholder')).toEqual([['shareholder', null], ['shareholder', '2026-12-12']]);
+  });
+
   it('zapisuje sprawozdanie z XML, a korekta zastępuje poprzednie', async () => {
     const [{ id: entityId }] = await sql<[{ id: string }]>`select id from entity where krs = '0099990001'`;
     const xml = fx('inna-porownawczy-pln.xml');
