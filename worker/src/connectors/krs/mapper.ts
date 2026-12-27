@@ -124,10 +124,12 @@ export function mapOdpis(json: J): KrsExtract {
   for (const w of arr(d1.wspolnicySpzoo)) {
     const holder = holderOf(w);
     if (!holder) { warnings.push('Wspólnik bez danych identyfikujących'); continue; }
-    const shares = parseSharesText(str(w.posiadaneUdzialy));
+    const shares = parseSharesText(str(w.posiadaneUdzialy), capital);
+    // „całość udziałów” bywa zaznaczona przy kilku wspólnikach, więc wierzymy jej tylko przy jednym
+    const only = w.czyPosiadaCaloscUdzialow === true && arr(d1.wspolnicySpzoo).length === 1;
     rel.push({
       holder, role: 'shareholder', sharesCount: shares.count, sharesValue: shares.value,
-      ownershipPct: shares.value !== null && capital ? round4((shares.value / capital) * 100) : (w.czyPosiadaCaloscUdzialow ? 100 : null),
+      ownershipPct: only ? 100 : shares.value !== null && capital ? round4((shares.value / capital) * 100) : null,
       isSoleShareholder: !!w.czyPosiadaCaloscUdzialow,
     });
   }
