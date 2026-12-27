@@ -136,7 +136,8 @@ function identifiersFrom(p1: unknown): { krs: string | null; nip: string | null;
     for (const [k, v] of Object.entries(n as Node)) if (!k.startsWith('@')) walk(v, k === '#text' ? key : k);
   };
   walk(p1);
-  const nip = found.find(isValidNip) ?? null;
+  // numer KRS z sumą kontrolną pasującą do NIP nie jest NIP-em: NIP nie zaczyna się od 00
+  const nip = found.find((f) => !f.startsWith('00') && isValidNip(f)) ?? null;
   const krsRaw = found.find((f) => f !== nip && f.startsWith('00')) ?? null;
   return { krs: krsRaw ? normalizeKrs(krsRaw) : null, nip, pkd, name };
 }
