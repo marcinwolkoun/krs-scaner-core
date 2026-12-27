@@ -51,9 +51,13 @@ export function proceedingStatus(d6: unknown): Extract<EntityStatus, 'in_bankrup
   }));
   if (ongoing(liquidation)) return 'in_liquidation';
 
-  const restructuring = Object.entries(d6).filter(([k]) => /^postepowanieRestrukturyzacyjne/.test(k)).flatMap(([, v]) => items(v)).map((p): Stage => {
+  const restructuring = Object.entries(d6).filter(([k]) => /^postepowanie(Restrukturyzacyjne|Ukladowe$)/.test(k)).flatMap(([k, v]) => items(v).map((p): Stage & { old: boolean } => {
     const open = field(p, /^otwarciePostepowania/), close = field(p, /^zakonczeniePostepowania/);
-    return { start: filled(open).length > 0, startDate: dateIn(open, 'dataNadaniaKlauzuliWykonalnosci'), end: filled(close).length > 0, endDate: dateIn(close, 'data') };
-  });
-  return ongoing(restructuring) ? 'in_restructuring' : null;
+    return { start: filled(open).length > 0, startDate: dateIn(open, 'dataNadaniaKlauzuliWykonalnosci'), end: filled(close).length > 0, endDate: dateIn(close, 'data'),
+      // przed 2016 r. „postępowanie układowe” to inna, dawna ustawa; takie wpisy bywają bez zakończenia
+      old: k === 'postepowanieUkladowe' && !((dateIn(open, 'dataNadaniaKlauzuliWykonalnosci') ?? '') >= '2016') };
+  })).filter((s) => !s.old);
+  // sąd zwykle nie dopisuje końca restrukturyzacji, po której ogłoszono upadłość
+  const lastBankruptcy = bankruptcy.map((s) => s.startDate ?? '').sort().at(-1) ?? '';
+  return ongoing(restructuring.filter((s) => !s.startDate || s.startDate > lastBankruptcy)) ? 'in_restructuring' : null;
 }
