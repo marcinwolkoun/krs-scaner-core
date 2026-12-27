@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { proceedingStatus } from '../src/connectors/krs/status.js';
+import { currentProceeding, lastDateIn } from '../src/connectors/krs/status.js';
+
+const proceedingStatus = (d6: unknown) => currentProceeding(d6)?.status ?? null;
 
 const R = 'postepowanieRestrukturyzacyjneNaprawczePrzymusowaRestrukturyzacjaUporzadkowanaLikwidacja';
 const RO = 'otwarciePostepowaniaRestrukturyzacyjnegoNaprawczegoPrzymusowejRestrukturyzacjiUporzadkowanejLikwidacji';
@@ -46,6 +48,13 @@ describe('stan z działu 6 odpisu', () => {
     expect(proceedingStatus({ likwidacja: [{ otwarcieLikwidacji: [v({ otwarcieLikwidacji: 'UCHWAŁA' }, '5')], zakonczenieLikwidacji: [] }] })).toBeNull();
     expect(proceedingStatus({ likwidacja: [{ otwarcieLikwidacji: [v({ otwarcieLikwidacji: 'UCHWAŁA' })], zakonczenieLikwidacji: [] }] })).toBe('in_liquidation');
     expect(proceedingStatus({ postepowanieUpadlosciowe: [{ informacjaOOgloszeniuUpadlosci: [v({ data: '13.10.2022' })], opisZakonczeniaProcesuUpadlosci: [v({})] }] })).toBe('in_bankruptcy');
+  });
+
+  it('data otwarcia: z pola albo z opisu uchwały', () => {
+    expect(currentProceeding({ postepowanieUpadlosciowe: [bank('01.02.2010', '01.02.2012'), bank('11.02.2024', null)] })!.since).toBe('2024-02-11');
+    expect(currentProceeding({ likwidacja: [{ otwarcieLikwidacji: 'UCHWAŁA Z DNIA 27 WRZEŚNIA 2023 ROKU, REP. A NR 4178/2023' }] })!.since).toBe('2023-09-27');
+    expect(lastDateIn('24.02.2021 R. ZGROMADZENIE WSPÓLNIKÓW, 24.02.2021')).toBe('2021-02-24');
+    expect(lastDateIn('NR 13.45.2020, 31.02.2020, REP. 12/2020, 01.01.2099')).toBeNull();
   });
 
   it('brak działu 6', () => { expect(proceedingStatus(undefined)).toBeNull(); expect(proceedingStatus({})).toBeNull(); });

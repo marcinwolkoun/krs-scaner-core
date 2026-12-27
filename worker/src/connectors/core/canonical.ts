@@ -23,6 +23,8 @@ export interface CanonicalEntity {
   registry?: 'krs_p' | 'krs_s' | 'foreign' | 'none';
   country?: string;
   name: string; legalForm: LegalForm; status: EntityStatus;
+  /** Data otwarcia trwającej upadłości, likwidacji albo restrukturyzacji. */
+  statusSince?: string | null;
   registeredAt?: string | null; deregisteredAt?: string | null;
   shareCapital?: number | null; shareCapitalPaid?: number | null; capitalCurrency?: string;
   address?: CanonicalAddress;
