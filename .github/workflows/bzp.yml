@@ -30,7 +30,7 @@ jobs:
         working-directory: worker
     env:
       DB_POOL: '1'
-      BZP_SINCE: '2023-01-01'
+      BZP_SINCE: '2021-01-01'
       BZP_MAX_MINUTES: '95'
       DB_SIZE_LIMIT_MB: '5800'
     steps:

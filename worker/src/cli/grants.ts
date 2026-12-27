@@ -30,7 +30,11 @@ async function step(job: string, fn: () => Promise<unknown>) {
   } catch (e) {
     await sql`update etl.run set finished_at = now(), status = 'failed', error = ${(e as Error).message} where id = ${run.id}`;
     console.error(job, 'BŁĄD', (e as Error).message);
-    process.exitCode = 1;
+    // jednorazowa niedostępność źródła nie jest awarią: błąd zostaje w etl.run, a przebieg kończy się błędem,
+    // dopiero gdy dane nie odświeżyły się od ponad 36 godzin
+    const [ok] = await sql<[{ fresh: boolean }]>`select coalesce(max(finished_at) > now() - interval '36 hours', false) as fresh from etl.run where job = ${job} and status = 'ok'`;
+    if (ok.fresh) console.log(`::warning::${job}: źródło niedostępne, zostają dane z poprzedniego przebiegu`);
+    else process.exitCode = 1;
   }
 }
 
@@ -71,7 +75,7 @@ await step('grants.calls', async () => {
         let rows = 0;
         if (type === 'xlsx') {
           try {
-            const buf = Buffer.from(await (await fetchWithRetry(f.url, { signal: AbortSignal.timeout(120_000) })).arrayBuffer());
+            const buf = Buffer.from(await (await fetchWithRetry(f.url, 120_000)).arrayBuffer());
             const calls = parseSchedule(readXlsx(buf), target, f.url);
             rows = calls.length;
             fromSchedules.push(...calls);

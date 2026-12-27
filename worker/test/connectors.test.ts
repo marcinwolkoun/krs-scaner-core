@@ -120,6 +120,24 @@ describe('identyfikatory i formaty', () => {
     expect(parsePlAmount('1.234.567,89')).toBe(1234567.89);
     expect(parsePlAmount('5 000,00 zł')).toBe(5000);
     expect(parseSharesText('1 000 AKCJI O ŁĄCZNEJ WARTOŚCI 100.000,00 ZŁ')).toEqual({ count: 1000, value: 100000 });
+    const cases: [string, number, number, number][] = [ // opis, kapitał, liczba, wartość
+      ['50 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 2.500 PLN', 5000, 50, 2500],
+      ['100 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 5,000.00 ZŁ (SŁOWNIE: PIĘĆ TYSIĘCY ZŁOTYCH)', 5000, 100, 5000],
+      ['80 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 4,000 ZŁ', 5000, 80, 4000],
+      ['244 000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 12 200.000 ZŁ', 12200000, 244000, 12200000],
+      ['180 UDZIAŁÓW O WARTOŚCI 50 ZŁ KAŻDY O ŁĄCZNEJ WRTOŚCI NOMINALNEJ 9000,00 ZŁ', 10000, 180, 9000],
+      ['50 UDZIAŁÓW O WARTOŚCI 50 ZŁ (PIĘĆDZIESIĄT ZŁOTYCH KAŻDY), O ŁĄCZNEJ WARTOŚCI 2 500,00 ZŁ', 5000, 50, 2500],
+      ['10 UDZIAŁÓW PO 1340 ZŁ KAŻDY, ŁĄCZNIE 13.400 ZŁ', 134000, 10, 13400],
+      ['10 UDZIAŁÓW PO 500 ZŁ', 10000, 10, 5000],
+      ['11 (JEDENAŚCIE) UDZIAŁÓW O ŁĄCZNEJ WYSOKOŚCI 1100,00 (JEDEN TYSIĄC STO) ZŁOTYCH', 10000, 11, 1100],
+      ['120 UDZIAŁÓW, ŁĄCZNA WYSOKOŚĆ: 120.000 /STO DWADZIEŚCIA TYSIĘCY/ ZŁ', 300000, 120, 120000],
+      ['200 UDZIAŁÓW O ŁĄCZNEJ WYSOKOŚCI 10.000', 50000, 200, 10000],
+      ['20 UDZIAŁÓW; 20000 PLN', 100000, 20, 20000],
+      ['40 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 50 ZŁ', 5000, 40, 2000], // wpisana wartość jednego udziału
+      ['1000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 5000 ZŁ', 5000, 1000, 5000], // stary nominał poniżej 50 zł
+    ];
+    for (const [text, capital, count, value] of cases) expect(parseSharesText(text, capital), text).toEqual({ count, value });
+    expect(parseSharesText('BRAK DANYCH')).toEqual({ count: null, value: null });
   });
 });
 
