@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts']
+    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts', 'worker/src/sankcje/**', 'worker/src/cli/sankcje.ts']
 
 concurrency:
   group: etl-dotacje
@@ -59,3 +59,9 @@ jobs:
       - name: Ostrzeżenia publiczne KNF
         if: ${{ !cancelled() }}
         run: npm run knf
+      # Certyfikaty z systemu: gov.pl nie zawsze wysyła pełny łańcuch, którego Node sam nie uzupełni.
+      - name: Lista sankcyjna MSWiA
+        if: ${{ !cancelled() }}
+        env:
+          NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+        run: npm run sankcje
