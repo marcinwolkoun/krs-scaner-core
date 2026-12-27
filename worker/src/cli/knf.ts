@@ -3,7 +3,7 @@
  * więc wpis usunięty przez KNF znika też u nas. Gdy strona wygląda podejrzanie, zostaje poprzednia lista.
  *   npm run knf
  */
-import { httpGet } from '../connectors/core/http.js';
+import { HttpError, httpGet } from '../connectors/core/http.js';
 import { KNF_URL, parseKnfWarnings } from '../knf/warnings.js';
 import { connect } from '../loaders/db.js';
 
@@ -25,9 +25,13 @@ try {
   await sql`update etl.run set finished_at = now(), status = 'ok', stats = ${sql.json(stats)} where id = ${run.id}`;
   console.log('knf.warnings', stats);
 } catch (e) {
-  await sql`update etl.run set finished_at = now(), status = 'failed', error = ${(e as Error).message} where id = ${run.id}`;
-  console.error('knf.warnings BŁĄD', (e as Error).message);
-  process.exitCode = 1;
+  const msg = (e as Error).message;
+  await sql`update etl.run set finished_at = now(), status = 'failed', error = ${msg} where id = ${run.id}`;
+  console.error('knf.warnings BŁĄD', msg);
+  // KNF nie wpuszcza części serwerowni i tego nie obchodzimy: zostaje poprzednia lista, a po 14 dniach strona przestaje ją pokazywać.
+  // Błąd przebiegu zgłaszamy tylko wtedy, gdy strona odpowiedziała, ale nie dało się jej odczytać.
+  if (e instanceof HttpError) console.log(`::warning::${msg}`);
+  else process.exitCode = 1;
 } finally {
   await sql.end();
 }
