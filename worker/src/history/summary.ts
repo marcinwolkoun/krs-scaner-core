@@ -66,7 +66,7 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
   const sub = (o: Obj, k: string): Obj => (isObj(o[k]) ? o[k] : {});
   const names = spans(sub(d1, 'danePodmiotu').nazwa, (v) => text(v.nazwa));
   const addresses = spans(sub(d1, 'siedzibaIAdres').adres, address);
-  const capital = spans(sub(d1, 'kapital').wysokoscKapitaluZakladowego, amount);
+  const capital = spans(sub(d1, 'kapital').wysokoscKapitaluZakladowego ?? sub(d1, 'kapitalPSA').wysokoscKapitaluAkcyjnego, amount);
 
   const holders: HistorySummary['holders'] = [];
   const active = new Set<string>();

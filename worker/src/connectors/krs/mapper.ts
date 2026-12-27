@@ -86,12 +86,14 @@ export function mapOdpis(json: J): KrsExtract {
   const nip = str(dp?.identyfikatory?.nip);
   const regon = normalizeRegon(str(dp?.identyfikatory?.regon));
   const krs = normalizeKrs(str(head.numerKRS) ?? '');
-  const name = str(dp.nazwa);
+  const name = str(dp.nazwa)?.replace(/\s+/g, ' ') ?? null; // w odpisach zdarzają się podwójne spacje i końce wiersza
   if (!name) throw new Error('Odpis KRS bez nazwy podmiotu');
   if (nip && !isValidNip(nip)) warnings.push(`Niepoprawny NIP w odpisie: ${nip}`);
   if (JSON.stringify(d2).includes('*')) warnings.push('Dane osób fizycznych zanonimizowane w API KRS (nie da się ich powiązać między spółkami)');
 
-  const capital = parsePlAmount(d1?.kapital?.wysokoscKapitaluZakladowego?.wartosc ?? null);
+  // prosta spółka akcyjna ma osobny węzeł z kapitałem akcyjnym
+  const capitalNode = d1?.kapital?.wysokoscKapitaluZakladowego ?? d1?.kapitalPSA?.wysokoscKapitaluAkcyjnego ?? null;
+  const capital = parsePlAmount(capitalNode?.wartosc ?? null);
   const capitalPaid = parsePlAmount(d1?.kapital?.czescKapitaluWplaconegoPokrytego?.wartosc ?? d1?.kapital?.wartoscCzesciKapitaluWplaconego?.wartosc ?? null);
 
   // status: trwające postępowanie z działu 6 (zakończone się nie liczą), wykreślenie z nagłówka
@@ -139,11 +141,15 @@ export function mapOdpis(json: J): KrsExtract {
     const all = w.czyPosiadaCaloscAkcji === true;
     if (holder) rel.push({ holder, role: 'shareholder', ownershipPct: all ? 100 : null, isSoleShareholder: all });
   }
-  for (const w of arr(d1.wspolnicy)) {
+  // spółki osobowe: jedna lista wspólników. W komandytowej o roli decyduje znacznik komandytariusza,
+  // w komandytowo-akcyjnej odpis wymienia tylko komplementariuszy, w jawnej i partnerskiej wszyscy są równi.
+  const form = legalFormOf(str(dp.formaPrawna));
+  for (const w of arr(d1.wspolnicyPartnerzy)) {
     const holder = holderOf(w);
-    if (!holder) continue;
-    const kind = (str(w.rodzajWspolnika) ?? '').toUpperCase();
-    rel.push({ holder, role: kind.includes('KOMANDYTARIUSZ') ? 'limited_partner' : kind.includes('KOMPLEMENTARIUSZ') ? 'general_partner' : 'shareholder' });
+    if (!holder) { warnings.push('Wspólnik bez danych identyfikujących'); continue; }
+    const limited = w.czyJestKomandytariuszem === true;
+    const role: RelationRole = limited ? 'limited_partner' : form === 'sp_k' || form === 'ska' ? 'general_partner' : 'shareholder';
+    rel.push({ holder, role, functionTitle: limited ? limitTitle(str(w.wysokoscSumyKomandytowej)) : null });
   }
 
   // dział 2: zarząd, organ nadzoru, prokurenci
@@ -174,11 +180,11 @@ export function mapOdpis(json: J): KrsExtract {
     entity: {
       krs, nip: nip && isValidNip(nip) ? nip : null, regon,
       registry: str(head.rejestr) === 'RejS' ? 'krs_s' : 'krs_p',
-      country: 'PL', name, legalForm: legalFormOf(str(dp.formaPrawna)), status, statusSince: proceeding?.since ?? null,
+      country: 'PL', name, legalForm: form, status, statusSince: proceeding?.since ?? null,
       registeredAt: toIsoDate(str(head.dataRejestracjiWKRS)),
       deregisteredAt: toIsoDate(str(head.dataWykreslenia)),
       shareCapital: capital, shareCapitalPaid: capitalPaid,
-      capitalCurrency: str(d1?.kapital?.wysokoscKapitaluZakladowego?.waluta) ?? 'PLN',
+      capitalCurrency: str(capitalNode?.waluta) ?? 'PLN',
       address: {
         voivodeship: str(siedziba.wojewodztwo)?.toLowerCase() ?? null,
         county: str(siedziba.powiat), municipality: str(siedziba.gmina),
@@ -203,6 +209,15 @@ export function mapOdpis(json: J): KrsExtract {
     asOf: toIsoDate(str(head.stanZDnia)),
     warnings,
   };
+}
+
+/** „SUMA KOMANDYTOWA 333 333,34 PLN”: tylko kwota i waluta, bez reszty opisu z odpisu. */
+function limitTitle(text: string | null): string | null {
+  const m = text && /^([\d\s.]+(?:,\d{1,2})?)\s*(ZŁ(?:OTYCH)?|[A-Z]{3})?\.?\s*(?:\(|SŁOWNIE|$)/i.exec(text);
+  const n = m ? parsePlAmount(m[1]!) : null;
+  if (n === null) return null;
+  const [int, dec] = n.toFixed(2).split('.');
+  return `SUMA KOMANDYTOWA ${int!.replace(/\B(?=(\d{3})+$)/g, ' ')},${dec} ${/zł/i.test(m![2] ?? 'ZŁ') ? 'PLN' : m![2]!.toUpperCase()}`;
 }
 
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
