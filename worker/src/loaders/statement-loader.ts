@@ -62,7 +62,7 @@ export async function loadStatement(
     const items = p.lines.map((l) => ({ statement_id: statementId, position_id: pos.get(l.code)!, value_current: l.current, value_prior: l.prior }));
     for (let i = 0; i < items.length; i += 500) await t`insert into public.fs_line_item ${t(items.slice(i, i + 500))}`;
 
-    const cur = summarize(p.lines, 'current');
+    const cur = summarize(p.lines, 'current', p.schemaFamily);
     const months = monthsBetween(p.periodStart, p.periodEnd);
     const fiscalYear = Number(p.periodEnd.slice(0, 4));
     await t`insert into public.fs_summary ${t({ statement_id: statementId, entity_id: entityId, fiscal_year: fiscalYear, months, is_consolidated: p.isConsolidated, ...summaryRow(cur) })}`;
@@ -71,7 +71,7 @@ export async function loadStatement(
     const [prevSummary] = await t<Record<string, number | null>[]>`
       select s.* from public.fs_summary s join public.financial_statement f on f.id = s.statement_id
       where s.entity_id = ${entityId} and s.fiscal_year = ${fiscalYear - 1} and f.is_effective and not f.is_consolidated limit 1`;
-    const prior = prevSummary ? fromRow(prevSummary) : summarize(p.lines, 'prior');
+    const prior = prevSummary ? fromRow(prevSummary) : summarize(p.lines, 'prior', p.schemaFamily);
     const r = computeRatios(cur, prior);
     await t`insert into public.financial_ratio ${t({
       statement_id: statementId, entity_id: entityId, fiscal_year: fiscalYear,
