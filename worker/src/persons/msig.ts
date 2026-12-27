@@ -12,6 +12,7 @@
  * zostawiamy wariant z dywizem (nazwisko dwuczłonowe złamane na dywizie).
  */
 import type { RelationRole } from '../connectors/core/canonical.js';
+import { proxyKind, safeFunction } from '../connectors/krs/titles.js';
 import { titleCase } from '../lib/pl.js';
 
 export interface MsigPersonEvent {
@@ -176,7 +177,7 @@ export function parseMsigIssue(raw: string): MsigIssueParse {
           const lastPlain = titleCase(plain(last).replace(/\s+/g, '-'));
           const lastDash = titleCase(withDash(last).replace(/\s+/g, '-'));
           events.push({
-            position, krs, entryNo, entryDate, op: part.op, role, functionTitle: fn,
+            position, krs, entryNo, entryDate, op: part.op, role, functionTitle: role === 'proxy' ? proxyKind(fn) : safeFunction(fn),
             firstName: titleCase(fn1!), secondNames: fnRest.length ? titleCase(fnRest.join(' ')) : null,
             lastName: lastPlain, lastNameAlt: lastDash !== lastPlain ? lastDash : null, pesel,
           });

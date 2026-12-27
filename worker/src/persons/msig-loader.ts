@@ -2,6 +2,7 @@
  * Zapis zdarzeń osób z MSiG i ujawnianie na ich podstawie osób
  * zanonimizowanych w API KRS. PESEL zamieniamy od razu na HMAC.
  */
+import { proxyKind, safeFunction } from '../connectors/krs/titles.js';
 import type { Sql } from '../loaders/db.js';
 import { peselHmac } from '../loaders/identity.js';
 import type { MsigIssueMeta } from '../connectors/msig/client.js';
@@ -66,7 +67,7 @@ export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: num
       const res = await revealPerson(sql, r.entity_id, {
         firstName: r.first_name, secondNames: r.second_names, lastName: r.last_name, lastNameAlt: r.last_name_alt,
         peselHmac: r.pesel_hmac, peselFirstDigit: r.pesel_first_digit,
-      }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.function_title, msigEventId: r.id } }).catch((e: { code?: string }) => {
+      }, { kind: 'msig_entry', source: 'msig', observedOn: r.entry_date, detail: { role: r.role, functionTitle: r.role === 'proxy' ? proxyKind(r.function_title) : safeFunction(r.function_title), msigEventId: r.id } }).catch((e: { code?: string }) => {
         // krok działa równolegle z zapisem odpisów: zakleszczoną osobę bierze następny przebieg
         if (e.code === '40P01' || e.code === '23505') return { action: 'conflict', personId: null } as const;
         throw e;
