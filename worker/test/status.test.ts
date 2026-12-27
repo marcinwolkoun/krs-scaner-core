@@ -34,6 +34,13 @@ describe('stan z działu 6 odpisu', () => {
     expect(proceedingStatus({ [R]: [{ [RO]: open, [RZ]: { data: '08.08.2026', opis: 'ZATWIERDZENIE UKŁADU' } }] })).toBeNull();
   });
 
+  it('restrukturyzacja sprzed upadłości i dawne postępowania układowe się nie liczą', () => {
+    const open = (d: string) => ({ organWydajacy: 'SĄD', dataNadaniaKlauzuliWykonalnosci: d });
+    expect(proceedingStatus({ [R]: [{ [RO]: open('11.12.2019') }], postepowanieUpadlosciowe: [bank('13.10.2022', '01.02.2025')] })).toBeNull();
+    expect(proceedingStatus({ postepowanieUkladowe: [{ otwarciePostepowaniaUkladowego: open('23.05.2003') }] })).toBeNull();
+    expect(proceedingStatus({ postepowanieUkladowe: [{ otwarciePostepowaniaUkladowego: open('23.05.2023') }] })).toBe('in_restructuring');
+  });
+
   it('odpis pełny: liczą się tylko niewykreślone wersje pól', () => {
     const v = (o: object, wykr?: string) => ({ ...o, nrWpisuWprow: '1', ...(wykr ? { nrWpisuWykr: wykr } : {}) });
     expect(proceedingStatus({ likwidacja: [{ otwarcieLikwidacji: [v({ otwarcieLikwidacji: 'UCHWAŁA' }, '5')], zakonczenieLikwidacji: [] }] })).toBeNull();
