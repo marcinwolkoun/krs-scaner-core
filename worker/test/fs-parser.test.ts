@@ -92,7 +92,7 @@ describe('małe i mikrojednostki (zał. 5 i 4 do ustawy o rachunkowości)', () =
 <Naglowek><OkresOd>2025-01-01</OkresOd><OkresDo>2025-12-31</OkresDo><KodSprawozdania wersjaSchemy="1-3">SprFinJednostka${kind}WZlotych</KodSprawozdania></Naglowek>
 <WprowadzenieDoSprawozdaniaFinansowego><P_1><P_1E>0000012345</P_1E></P_1></WprowadzenieDoSprawozdaniaFinansowego>
 <Bilans>${el(bs)}</Bilans><RZiS>${kind === 'Mikro' ? `<RZiSJednostkaMikro>${el(pl)}</RZiSJednostkaMikro>` : `<RZiSPor>${el(pl)}</RZiSPor>`}</RZiS></Jednostka${kind}>`;
-  const read = (x: string) => { const p = parseFinancialStatement(x); return { p, s: summarize(p.lines, 'current', p.schemaFamily) }; };
+  const read = (x: string) => { const p = parseFinancialStatement(x); return { p, s: summarize(p.lines, 'current', p.layout) }; };
 
   it('mała jednostka: wynik operacyjny, brutto, podatek i netto z właściwych liter', () => {
     const { p, s } = read(xml('Mala', { Aktywa: 1000, Pasywa_B_II_1: 180, Pasywa_B_III_A: 70 }, { A: 2050, A_I: 2000, B: 1800, B_I: 100, C: 250, D: 30, E: 10, F: 5, G: 25, G_I: 20, H: 250, I: 40, J: 210 }));
