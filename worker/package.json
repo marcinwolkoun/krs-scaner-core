@@ -24,6 +24,7 @@
     "pkd:import": "tsx src/cli/pkd-import.ts",
     "msig:pkd": "tsx src/cli/msig-pkd.ts",
     "knf": "tsx src/cli/knf.ts",
+    "sankcje": "tsx src/cli/sankcje.ts",
     "grants": "tsx src/cli/grants.ts",
     "bzp": "tsx src/cli/bzp.ts"
   },
