@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseKnfFile } from '../src/knf/file.js';
 import { knfOutcome, parseKnfWarnings } from '../src/knf/warnings.js';
 
 const row = (...c: string[]) => `<tr>${c.map((x) => `<td><p>${x}</p></td>`).join('')}</tr>`;
@@ -30,5 +31,21 @@ describe('lista ostrzeżeń KNF', () => {
     expect(knfOutcome('Sąd utrzymał w mocy wyrok skazujący.')).toBe('convicted');
     expect(knfOutcome('Sąd uchylił wyrok skazujący.')).toBe('other');
     expect(knfOutcome('Umorzono dochodzenie. W innej sprawie wydano wyrok skazujący.')).toBe('other');
+  });
+});
+
+describe('plik z listą KNF', () => {
+  const now = new Date('2026-12-28T12:00:00Z');
+  const file = (o: object = {}, row: object = {}) => JSON.stringify({ fetchedAt: '2026-12-28T09:15:00.000Z', sections: 13, entries: 664,
+    rows: Array.from({ length: 120 }, (_, i) => ({ krs: String(i).padStart(10, '0'), kind: 'bank', startedBy: 'knf', outcome: null, firms: 1, ...(i ? {} : row) })), ...o });
+  it('przyjmuje pełny plik z datą pobrania', () => {
+    expect(parseKnfFile(file(), now)).toMatchObject({ fetchedAt: new Date('2026-12-28T09:15:00Z'), entries: 664 });
+  });
+  it('odrzuca niepełny plik, złą datę i nieprawidłowy wiersz', () => {
+    expect(() => parseKnfFile(file({ rows: [] }), now)).toThrow('niepełną');
+    expect(() => parseKnfFile(file({ fetchedAt: '2027-05-01T00:00:00Z' }), now)).toThrow('data');
+    expect(() => parseKnfFile(file({ fetchedAt: undefined }), now)).toThrow('data');
+    expect(() => parseKnfFile(file({}, { krs: '123' }), now)).toThrow('wiersz');
+    expect(() => parseKnfFile(file({}, { outcome: 'winny' }), now)).toThrow('wiersz');
   });
 });
