@@ -3,6 +3,7 @@ import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, 
 import { detectPkdVersion } from '../../loaders/pkd-dictionary.js';
 import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
 import { currentProceeding } from './status.js';
+import { proxyKind, safeFunction } from './titles.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
 type J = Record<string, any>;
@@ -150,19 +151,19 @@ export function mapOdpis(json: J): KrsExtract {
   for (const m of arr(repr?.sklad)) {
     const person = personOf(m);
     if (!person) continue;
-    if (m.czyZawieszona === true) warnings.push(`Zawieszony członek organu: ${person.lastName}`);
-    rel.push({ holder: { person }, role: boardRole(str(m.funkcjaWOrganie)), functionTitle: str(m.funkcjaWOrganie) });
+    if (m.czyZawieszona === true) warnings.push('Zawieszony członek organu');
+    rel.push({ holder: { person }, role: boardRole(str(m.funkcjaWOrganie)), functionTitle: safeFunction(str(m.funkcjaWOrganie)) });
   }
   for (const organ of arr(d2.organNadzoru)) {
     const role: RelationRole = /KOMISJA REWIZYJNA/i.test(str(organ.nazwa) ?? '') ? 'audit_committee' : 'supervisory_board';
     for (const m of arr(organ.sklad)) {
       const person = personOf(m);
-      if (person) rel.push({ holder: { person }, role, functionTitle: str(m.funkcjaWOrganie) ?? str(organ.nazwa) });
+      if (person) rel.push({ holder: { person }, role, functionTitle: safeFunction(str(m.funkcjaWOrganie)) ?? safeFunction(str(organ.nazwa)) });
     }
   }
   for (const p of arr(d2.prokurenci)) {
     const person = personOf(p);
-    if (person) rel.push({ holder: { person }, role: 'proxy', functionTitle: str(p.rodzajProkury) });
+    if (person) rel.push({ holder: { person }, role: 'proxy', functionTitle: proxyKind(str(p.rodzajProkury)) });
   }
   for (const l of arr(d6.likwidacja).flatMap((x) => arr(x.likwidatorzy))) {
     const person = personOf(l);
