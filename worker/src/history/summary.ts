@@ -4,11 +4,15 @@
  * (nrWpisuWprow) i ewentualnie wykreślił (nrWpisuWykr). Osób fizycznych nie przenosimy: bierzemy tylko
  * wspólników z nazwą i numerem KRS.
  */
+import { proceedingStatus } from '../connectors/krs/status.js';
+
 type Obj = Record<string, unknown>;
 export type Span = [value: string, from: string | null, to: string | null];
 export interface HistorySummary {
   krs: string; entry_no: number; as_of: string | null; entries: number;
   fs_period: string | null; fs_entry: string | null;
+  /** stan z działu 6; o wykreśleniu decyduje odpis aktualny */
+  status: 'active' | 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring';
   data: { names?: Span[]; addresses?: Span[]; capital?: Span[] };
   /** nazwy, których spółka już nie używa */
   names: Span[];
@@ -91,6 +95,7 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
   return {
     krs, entry_no: Math.max(...dates.keys()), as_of: isoDate(head.stanZDnia), entries: dates.size,
     fs_period: filings[0]?.end ?? null, fs_entry: filings[0]?.entry ?? null, data,
+    status: proceedingStatus(odpis.dane.dzial6) ?? 'active',
     names: names.filter((s) => s[2] && s[0] !== current),
     // wspólnik, który wrócił albo zmienił tylko liczbę udziałów, nadal jest wspólnikiem
     holders: holders.filter((h) => !active.has(h[0]) && h[4]),

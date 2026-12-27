@@ -2,6 +2,7 @@
 import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, LegalForm, RelationRole } from '../core/canonical.js';
 import { detectPkdVersion } from '../../loaders/pkd-dictionary.js';
 import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
+import { proceedingStatus } from './status.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
 type J = Record<string, any>;
@@ -92,12 +93,9 @@ export function mapOdpis(json: J): KrsExtract {
   const capital = parsePlAmount(d1?.kapital?.wysokoscKapitaluZakladowego?.wartosc ?? null);
   const capitalPaid = parsePlAmount(d1?.kapital?.czescKapitaluWplaconegoPokrytego?.wartosc ?? d1?.kapital?.wartoscCzesciKapitaluWplaconego?.wartosc ?? null);
 
-  // status: likwidacja / upadłość / restrukturyzacja z działu 6, wykreślenie z nagłówka
-  let status: EntityStatus = 'active';
-  if (str(head.dataWykreslenia) || /WYKRE/i.test(str(head.stanPozycji) ?? '')) status = 'deregistered';
-  else if (arr(d6.likwidacja).length) status = 'in_liquidation';
-  else if (arr(d6.postepowanieUpadlosciowe).length || arr(d6.informacjaOOtwarciuPostepowaniaUpadlosciowego).length) status = 'in_bankruptcy';
-  else if (arr(d6.postepowanieRestrukturyzacyjne).length) status = 'in_restructuring';
+  // status: trwające postępowanie z działu 6 (zakończone się nie liczą), wykreślenie z nagłówka
+  const deregistered = str(head.dataWykreslenia) || /WYKRE/i.test(str(head.stanPozycji) ?? '');
+  const status: EntityStatus = deregistered ? 'deregistered' : proceedingStatus(d6) ?? 'active';
 
   const siedziba = d1?.siedzibaIAdres?.siedziba ?? {};
   const adres = d1?.siedzibaIAdres?.adres ?? {};
