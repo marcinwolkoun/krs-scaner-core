@@ -30,6 +30,15 @@ describe('stan z działu 6 odpisu', () => {
     expect(proceedingStatus({ likwidacja: [{ otwarcieLikwidacji: 'UCHWAŁA' }], postepowanieUpadlosciowe: [bank('19.08.2025', null)] })).toBe('in_bankruptcy');
   });
 
+  it('zawieszenie działalności trwa bez daty wznowienia i ustępuje postępowaniom', () => {
+    const z = [{ dataZawieszenia: '06.05.2022', dataWznowienia: '07.05.2024' }, { dataZawieszenia: '31.03.2025' }];
+    expect(currentProceeding({ zawieszenieWznowienie: z })).toEqual({ status: 'suspended', since: '2025-03-31' });
+    expect(currentProceeding({ zawieszenieWznowienie: z.slice(0, 1) })).toBeNull();
+    expect(proceedingStatus({ zawieszenieWznowienie: z, likwidacja: [{ otwarcieLikwidacji: 'UCHWAŁA' }] })).toBe('in_liquidation');
+    // odpis pełny: każde pole to lista wersji
+    expect(currentProceeding({ zawieszenieWznowienie: [{ dataZawieszenia: [{ dataZawieszenia: '31.03.2025', nrWpisuWprow: '4' }], dataWznowienia: [] }] })).toEqual({ status: 'suspended', since: '2025-03-31' });
+  });
+
   it('restrukturyzacja z długiego klucza API', () => {
     const open = { organWydajacy: 'SĄD', dataNadaniaKlauzuliWykonalnosci: '24.02.2026', rodzajPostepowania: 'POSTĘPOWANIE RESTRUKTURYZACYJNE' };
     expect(proceedingStatus({ [R]: [{ [RO]: open, [RZ]: {}, uchylenieUkladu: {} }] })).toBe('in_restructuring');

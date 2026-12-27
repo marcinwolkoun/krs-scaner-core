@@ -48,6 +48,8 @@ export const sectionOf = (version: PkdVersion, division: string) =>
 export const sectionOf2007 = (division: string) => sectionOf('2007', division);
 
 const titleCaseFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+/** Działy PKD 2004, których nie ma w późniejszych wersjach (samochody, energia, usługi finansowe). */
+const OLD_DIVISIONS: Record<string, string | undefined> = { '34': 'C', '40': 'D', '67': 'K' };
 const PLACEHOLDER = /^(Sekcja|Dział|Grupa|Klasa|Podklasa) /;
 
 /** Zapewnia istnienie podklasy (i jej rodziców) w słowniku danej wersji; zwraca id podklasy. */
@@ -55,7 +57,7 @@ export async function ensurePkd(sql: Sql, version: PkdVersion, code: string, nam
   const m = code.match(/^(\d{2})\.(\d)(\d)\.([A-Z])$/);
   if (!m) return null;
   const [, dz, g, k] = m;
-  const section = sectionOf(version, dz!);
+  const section = sectionOf(version, dz!) ?? OLD_DIVISIONS[dz!];
   if (!section) return null;
   const known = (c: string, fallback: string) =>
     (version === '2007' ? PKD2007_BY_CODE.get(c)?.name : PKD2025_BY_CODE.get(c)) ?? fallback;

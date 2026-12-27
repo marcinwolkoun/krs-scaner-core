@@ -49,7 +49,7 @@ export function lastDateIn(text: string, today = new Date().toISOString().slice(
   return found.sort().at(-1) ?? null;
 }
 
-export interface Proceeding { status: Extract<EntityStatus, 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring'>; /** Data otwarcia (postanowienia albo uchwały), gdy odpis ją podaje. */ since: string | null }
+export interface Proceeding { status: Extract<EntityStatus, 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring' | 'suspended'>; /** Data otwarcia (postanowienia albo uchwały), gdy odpis ją podaje. */ since: string | null }
 
 /** null = w dziale 6 nie ma trwającego postępowania. */
 export function currentProceeding(d6: unknown): Proceeding | null {
@@ -76,5 +76,12 @@ export function currentProceeding(d6: unknown): Proceeding | null {
   // sąd zwykle nie dopisuje końca restrukturyzacji, po której ogłoszono upadłość
   const lastBankruptcy = bankruptcy.map((s) => s.startDate ?? '').sort().at(-1) ?? '';
   const r = ongoing(restructuring.filter((s) => !s.startDate || s.startDate > lastBankruptcy));
-  return r ? { status: 'in_restructuring', since: r.startDate } : null;
+  if (r) return { status: 'in_restructuring', since: r.startDate };
+
+  // zawieszenie działalności: ostatnie zawieszenie bez daty wznowienia
+  const suspension = ongoing(items(d6.zawieszenieWznowienie).map((p): Stage => ({
+    start: filled(p.dataZawieszenia).length > 0, startDate: toIsoDate(filled(p.dataZawieszenia)[0] ?? null),
+    end: filled(p.dataWznowienia).length > 0, endDate: toIsoDate(filled(p.dataWznowienia)[0] ?? null),
+  })));
+  return suspension ? { status: 'suspended', since: suspension.startDate } : null;
 }
