@@ -9,14 +9,9 @@ on:
   schedule:
     - cron: '40 5,17 * * *'
   workflow_dispatch:
-    inputs:
-      listy_wymus:
-        description: 'Pobierz listy KNF i MSWiA od razu, nawet gdy są świeże'
-        type: boolean
-        default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/listy/**', 'worker/src/knf/**', 'worker/src/cli/knf.ts', 'worker/src/sankcje/**', 'worker/src/cli/sankcje.ts']
+    paths: ['.github/workflows/dotacje.yml', 'worker/src/grants/**', 'worker/src/cli/grants.ts', 'worker/src/knf/**', 'worker/src/cli/knf.ts', 'worker/src/sankcje/**', 'worker/src/cli/sankcje.ts']
 
 concurrency:
   group: etl-dotacje
@@ -35,7 +30,6 @@ jobs:
         working-directory: worker
     env:
       DB_POOL: '3'
-      LISTY_WYMUS: ${{ inputs.listy_wymus || false }}
       NODE_OPTIONS: '--max-old-space-size=6144'
     steps:
       - name: Dostęp do bazy
@@ -65,7 +59,7 @@ jobs:
       - name: Ostrzeżenia publiczne KNF
         if: ${{ !cancelled() }}
         run: npm run knf
-      # Obie listy pobiera funkcja public-lists (serwer portalu), najwyżej raz na dobę; rezerwowo plik z komputera.
+      # Czyta plik z gałęzi dane-sankcje; gov.pl nie odpowiada serwerom GitHuba, więc wysyła go komputer (tools/sankcje).
       - name: Polska lista sankcyjna MSWiA
         if: ${{ !cancelled() }}
         run: npm run sankcje
