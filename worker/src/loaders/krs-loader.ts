@@ -54,7 +54,7 @@ export async function loadKrsExtract(sql: Sql, x: KrsExtract, opts: { source?: '
     as_of: opts.asOf ?? x.asOf ?? new Date().toISOString().slice(0, 10),
     entity: {
       registry: e.registry ?? 'krs_p', krs: e.krs ?? null, nip: e.nip ?? null, regon: e.regon ?? null, country: e.country ?? 'PL', name: e.name,
-      legal_form: e.legalForm, status: e.status, registered_at: e.registeredAt ?? null, deregistered_at: e.deregisteredAt ?? null,
+      legal_form: e.legalForm, status: e.status, status_since: e.statusSince ?? null, registered_at: e.registeredAt ?? null, deregistered_at: e.deregisteredAt ?? null,
       share_capital: e.shareCapital ?? null, share_capital_paid: e.shareCapitalPaid ?? null, capital_currency: e.capitalCurrency ?? 'PLN',
       voivodeship: a.voivodeship ?? null, county: a.county ?? null, municipality: a.municipality ?? null, city: a.city ?? null,
       postal_code: a.postalCode ?? null, street: a.street ?? null, building_no: a.buildingNo ?? null, unit_no: a.unitNo ?? null,

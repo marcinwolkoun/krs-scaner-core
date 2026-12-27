@@ -2,7 +2,7 @@
 import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, LegalForm, RelationRole } from '../core/canonical.js';
 import { detectPkdVersion } from '../../loaders/pkd-dictionary.js';
 import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
-import { proceedingStatus } from './status.js';
+import { currentProceeding } from './status.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
 type J = Record<string, any>;
@@ -95,7 +95,8 @@ export function mapOdpis(json: J): KrsExtract {
 
   // status: trwające postępowanie z działu 6 (zakończone się nie liczą), wykreślenie z nagłówka
   const deregistered = str(head.dataWykreslenia) || /WYKRE/i.test(str(head.stanPozycji) ?? '');
-  const status: EntityStatus = deregistered ? 'deregistered' : proceedingStatus(d6) ?? 'active';
+  const proceeding = deregistered ? null : currentProceeding(d6);
+  const status: EntityStatus = deregistered ? 'deregistered' : proceeding?.status ?? 'active';
 
   const siedziba = d1?.siedzibaIAdres?.siedziba ?? {};
   const adres = d1?.siedzibaIAdres?.adres ?? {};
@@ -172,7 +173,7 @@ export function mapOdpis(json: J): KrsExtract {
     entity: {
       krs, nip: nip && isValidNip(nip) ? nip : null, regon,
       registry: str(head.rejestr) === 'RejS' ? 'krs_s' : 'krs_p',
-      country: 'PL', name, legalForm: legalFormOf(str(dp.formaPrawna)), status,
+      country: 'PL', name, legalForm: legalFormOf(str(dp.formaPrawna)), status, statusSince: proceeding?.since ?? null,
       registeredAt: toIsoDate(str(head.dataRejestracjiWKRS)),
       deregisteredAt: toIsoDate(str(head.dataWykreslenia)),
       shareCapital: capital, shareCapitalPaid: capitalPaid,
