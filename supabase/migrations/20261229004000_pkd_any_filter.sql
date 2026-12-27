@@ -46,12 +46,17 @@ language sql stable set search_path to 'public' as $$
     left join etl.pkd_2025_map m on p.version = '2025' and m.code25 = p.code
     left join pkd_code p7 on p.version = '2025' and p.official and p7.version = '2007' and p7.official and p7.code = coalesce(m.code07, p.code)
     where p.level = 'subclass'
+  ),
+  ep as (
+    -- osobne gałęzie, bo „= any(ids)” z parametrem przechodzi całą listę przy każdym wierszu
+    select x.entity_id, x.pkd_id, x.is_primary from entity_pkd x where ids is null and x.valid_to is null
+    union all
+    select x.entity_id, x.pkd_id, x.is_primary from unnest(ids) i join entity_pkd x on x.entity_id = i where x.valid_to is null
   )
   select ep.entity_id,
          case when bool_or(not c.official) and not bool_or(ep.is_primary) then null
               else array_agg(distinct c.id07) filter (where c.id07 is not null) end
-  from entity_pkd ep join c on c.id = ep.pkd_id
-  where ep.valid_to is null and (ids is null or ep.entity_id = any(ids))
+  from ep join c on c.id = ep.pkd_id
   group by ep.entity_id
 $$;
 
