@@ -63,6 +63,8 @@ try {
     const r = await loadDay(day);
     stats.days++; stats.notices += r.notices; stats.kept += r.kept; stats.oldest = day;
   }
+  // zestawienia dla /przetargi i stron zamawiających
+  await sql`select public.refresh_bzp_stats()`;
   await sql`update etl.run set finished_at = now(), status = 'ok', stats = ${sql.json(stats)} where id = ${run.id}`;
 } catch (e) {
   await sql`update etl.run set finished_at = now(), status = 'failed', stats = ${sql.json(stats)}, error = ${(e as Error).message} where id = ${run.id}`;
