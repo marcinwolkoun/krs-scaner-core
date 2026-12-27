@@ -44,6 +44,29 @@ describe('mapper odpisu KRS', () => {
 });
 
 describe('mapper odpisu KRS – prawdziwe odpowiedzi API (nagrane 10.12.2026)', () => {
+  const partnership = (forma: string, dzial1: object) => mapOdpis({ odpis: { naglowekA: { rejestr: 'RejP', numerKRS: '0099990009' }, dane: { dzial1: { danePodmiotu: { nazwa: 'GAMA  TEST\nSPÓŁKA', formaPrawna: forma }, ...dzial1 } } } });
+  const os = (n: string) => ({ nazwisko: { nazwiskoICzlon: `${n}******` }, imiona: { imie: 'J***' }, identyfikator: { pesel: '8**********' } });
+
+  it('spółka komandytowa: komplementariusz, komandytariusz i suma komandytowa', () => {
+    const x = partnership('SPÓŁKA KOMANDYTOWA', { wspolnicyPartnerzy: [
+      { nazwa: 'GAMA TEST SP. Z O.O.', krs: { krs: '0099990002' }, czyJestKomandytariuszem: false },
+      { ...os('A'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '333333,34 PLN' },
+      { ...os('B'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '1.000 ZŁ, WSPÓLNIE Z KIMŚ' },
+      { ...os('C'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '1.000.000 ZŁ. (JEDEN MILION ZŁOTYCH)' },
+    ] });
+    expect(x.entity.name).toBe('GAMA TEST SPÓŁKA');
+    expect(x.relationships.map((r) => [r.role, r.functionTitle])).toEqual([['general_partner', null], ['limited_partner', 'SUMA KOMANDYTOWA 333 333,34 PLN'], ['limited_partner', null], ['limited_partner', 'SUMA KOMANDYTOWA 1 000 000,00 PLN']]);
+  });
+
+  it('spółka jawna i komandytowo-akcyjna: wspólnicy z tej samej listy', () => {
+    expect(partnership('SPÓŁKA JAWNA', { wspolnicyPartnerzy: [os('A'), os('B')] }).relationships.map((r) => r.role)).toEqual(['shareholder', 'shareholder']);
+    expect(partnership('SPÓŁKA KOMANDYTOWO-AKCYJNA', { wspolnicyPartnerzy: [os('A')] }).relationships.map((r) => r.role)).toEqual(['general_partner']);
+  });
+
+  it('prosta spółka akcyjna: kapitał akcyjny', () => {
+    expect(partnership('PROSTA SPÓŁKA AKCYJNA', { kapitalPSA: { wysokoscKapitaluAkcyjnego: { wartosc: '1000,00', waluta: 'PLN' } } }).entity.shareCapital).toBe(1000);
+  });
+
   const real = (krs: string) => mapOdpis(JSON.parse(fx(`real/krs-${krs}-aktualny.json`)));
 
   it('spółka akcyjna z jedynym akcjonariuszem (Skarb Państwa) i RN', () => {
