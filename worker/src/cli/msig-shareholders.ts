@@ -1,6 +1,6 @@
 /**
  * Wspólnicy z całego archiwum MSiG (wpisy KRS ogłaszano tam do końca listopada 2025).
- *   npm run msig:wspolnicy -- --from-year 2025 --to-year 2010 [--max-issues 50]
+ *   npm run msig:wspolnicy -- --from-year 2025 --to-year 2002 [--max-issues 50]
  * MSIG_MAX_MINUTES ogranicza czas; ostatnie MSIG_NAMES_MINUTES (domyślnie 20) idą na dopasowanie nazwisk.
  * Plików PDF nie zapisujemy, a PESEL trafia do bazy wyłącznie jako HMAC.
  */
@@ -21,6 +21,9 @@ const deadline = Date.now() + (total - names) * 60_000;
 const delay = Number(process.env.MSIG_DELAY_MS ?? 1500);
 const sizeLimit = Number(process.env.DB_SIZE_LIMIT_MB ?? 0);
 
+/** Zmiana numeru wersji każe przeczytać całe archiwum od nowa (np. po poprawce parsera); zdarzenia się nie powtórzą. */
+const PREFIX = 'msig-sh2:';
+
 const sql = connect();
 const dir = await mkdtemp(join(tmpdir(), 'msig-'));
 const stats = { issues: 0, failed: 0, events: 0, left: 0 };
@@ -30,10 +33,10 @@ const tooBig = async () => {
   return sizeLimit > 0 && mb >= sizeLimit;
 };
 try {
-  const done = new Set((await sql<{ name: string }[]>`select name from etl.backfill_cursor where name like 'msig-sh:%'`).map((r) => r.name));
+  const done = new Set((await sql<{ name: string }[]>`select name from etl.backfill_cursor where name like ${PREFIX + '%'}`).map((r) => r.name));
   const todo: MsigIssueMeta[] = [];
-  for (let year = opt('from-year', 2025); year >= opt('to-year', 2010); year--) {
-    todo.push(...(await listIssues(year)).filter((m) => !done.has(`msig-sh:${m.id}`)).sort((a, b) => b.id - a.id));
+  for (let year = opt('from-year', 2025); year >= opt('to-year', 2002); year--) {
+    todo.push(...(await listIssues(year)).filter((m) => !done.has(PREFIX + m.id)).sort((a, b) => b.id - a.id));
   }
   todo.splice(opt('max-issues', todo.length));
   console.log(`do przejrzenia: ${todo.length} numerów`);
@@ -46,7 +49,7 @@ try {
         try {
           await writeFile(pdf, await downloadIssue(meta.id));
           const saved = await saveShareholders(sql, meta, parseMsigIssue(await pdfToText(pdf, 'raw')), dead);
-          await sql`insert into etl.backfill_cursor (name, position) values (${`msig-sh:${meta.id}`}, ${saved})
+          await sql`insert into etl.backfill_cursor (name, position) values (${PREFIX + meta.id}, ${saved})
                     on conflict (name) do update set position = excluded.position, updated_at = now()`;
           stats.events += saved;
           if (++stats.issues % 100 === 0) { full = await tooBig(); console.log(`${meta.number}: ${stats.issues} numerów, ${stats.events} zdarzeń`); }
