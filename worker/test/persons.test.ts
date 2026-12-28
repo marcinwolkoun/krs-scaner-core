@@ -96,3 +96,39 @@ describe('Monitor Sądowy i Gospodarczy: wpisy KRS', async () => {
     expect(p6[2]).toMatchObject({ firstName: 'John', secondNames: 'Paul', pesel: null, functionTitle: 'PROKURA SAMOISTNA' });
   });
 });
+
+describe('MSiG: zgubione odstępy, zmiany danych i dawny układ', async () => {
+  const { parseMsigIssue } = await import('../src/persons/msig.js');
+  const id = (n: number) => '8502031'.concat(String(2340 + n)); // wymyślone numery, składane w locie
+  const issue = (body: string, head = 'XV. WPISY DO KRAJOWEGO REJESTRU SĄDOWEGO') => [
+    head,
+    'Poz. 11. PRÓBNA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ. KRS 0000999001. SĄD REJONOWY W PRÓBIE, wpis do rejestru: 2.01.2021.',
+    'W dniu 2.01.2021 r. dokonano wpisu do Krajowego Rejestru Sądowego nr 3 o następującej treści:',
+    body, 'Cena brutto:',
+  ].join('\n');
+  const people = (text: string) => parseMsigIssue(text).events.filter((e) => e.role === 'shareholder')
+    .map((e) => [e.op, e.lastName, e.firstName, e.pesel]);
+
+  it('tekst bez odstępów daje to samo co zwykły', () => {
+    const body = `Dz. 1. Rub. 7. Dane wspólników 1 1. PRÓBNA 2. ŠÁRKA 3. ${id(1)} 5. NIE 2 1. TESTOWY 2. JAN 3. ${id(2)} 5. NIE`;
+    const expected = [['add', 'Próbna', 'Šárka', id(1)], ['add', 'Testowy', 'Jan', id(2)]];
+    expect(people(issue(body))).toEqual(expected);
+    expect(people(issue(body.replace('Rub. 7. Dane', 'Rub.7.Dane').replace('1 1. P', '1 1.P').replace('2 1. T', '2 1.T'))
+      .replace('KRS 0000999001', 'KRS0000999001'))).toEqual(expected);
+  });
+  it('zmiana udziałów i nazwiska wskazuje obecnego wspólnika', () => {
+    expect(people(issue(`Dz. 1. Rub. 7. Dane wspólników 1 (dla pozycji: 1. PRÓBNA 2. ANNA 3. ${id(1)}) wykreślić: 1. PRÓBNA wpisać: 1. NOWA `
+      + `wykreślić: 5. 10 UDZIAŁÓW wpisać: 5. 20 UDZIAŁÓW 2 (dla pozycji: 1. TESTOWY 2. JAN 3. ${id(2)}) wykreślić: 5. 90 UDZIAŁÓW wpisać: 5. 80 UDZIAŁÓW`)))
+      .toEqual([['add', 'Nowa', 'Anna', id(1)], ['add', 'Testowy', 'Jan', id(2)]]);
+  });
+  it('spółka jako wspólnik ze zmienionymi udziałami nie jest osobą', () => {
+    expect(people(issue('Dz. 1. Rub. 7. Dane wspólników 1 (dla pozycji: 1. PRÓBNA SPÓŁKA 2. A) wykreślić: 5. 1 wpisać: 5. 2'))).toEqual([]);
+  });
+  it('układ z lat 2002–2007: „Rub. 7 Wspólnicy”, „zmienić … na …”, rozbity nagłówek, znak wodny', () => {
+    const body = `Dz. 1 Rub. 7 Wspólnicy 1 1. TESTOWY 2. JAN\nOdbiorca:\n*\nID:\nAAAA_12_000001_152_001\n3. ${id(2)} 6. ilość 1 UDZIAŁ 7. NIE Rub. 8 1. 5000`;
+    expect(people(issue(body))).toEqual([['add', 'Testowy', 'Jan', id(2)]]);
+    expect(people(issue(body, 'WPISY'))).toEqual([['add', 'Testowy', 'Jan', id(2)]]);
+    expect(people(issue(`Dz. 1 Rub. 7 Wspólnicy zmienić: 1 (dla pozycji 1. PRÓBNA 2. ANNA 3. ${id(1)}) 1. PRÓBNA na NOWA`)))
+      .toEqual([['add', 'Nowa', 'Anna', id(1)]]);
+  });
+});
