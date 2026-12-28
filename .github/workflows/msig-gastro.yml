@@ -27,6 +27,8 @@ jobs:
     # Stała wersja systemu: poppler 26 z nowszego obrazu gubi więcej odstępów w tekście MSiG niż 24.02.
     runs-on: ubuntu-24.04
     timeout-minutes: 110
+    outputs:
+      dalej: ${{ steps.skan.outputs.dalej }}
     defaults:
       run:
         working-directory: worker
@@ -68,4 +70,25 @@ jobs:
       - name: Wspólnicy z archiwum MSiG
         env:
           DB_SIZE_LIMIT_MB: '5500'
-        run: npm run msig:wspolnicy -- --from-year 2025 --to-year 2002
+        id: skan
+        run: |
+          set -o pipefail
+          npm run msig:wspolnicy -- --from-year 2025 --to-year 2002 | tee /tmp/skan.log
+          # zostały numery do przeczytania i ten przebieg coś przeczytał: zlecamy następny
+          if grep -qE 'issues: [1-9]' /tmp/skan.log && grep -qE 'left: [1-9]' /tmp/skan.log && ! grep -q 'Baza osiągnęła' /tmp/skan.log; then
+            echo "dalej=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  nastepny:
+    needs: scan
+    if: needs.scan.outputs.dalej == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # Harmonogram GitHuba potrafi pominąć wiele godzin, więc przebiegi zlecają się same (jak daily.yml).
+      - name: Zlecenie następnego przebiegu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run msig-gastro.yml --repo "$GITHUB_REPOSITORY" --ref main
