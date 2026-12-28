@@ -3,6 +3,7 @@ import type { CanonicalPerson, CanonicalRelationship, EntityStatus, KrsExtract, 
 import { detectPkdVersion } from '../../loaders/pkd-dictionary.js';
 import { isValidNip, normalizeKrs, normalizeRegon } from '../../lib/identifiers.js';
 import { currentProceeding } from './status.js';
+import { lastFilings } from './filings.js';
 import { proxyKind, safeFunction } from './titles.js';
 import { parsePlAmount, parseSharesText, terytOfVoivodeship, titleCase, toIsoDate } from '../../lib/pl.js';
 
@@ -187,7 +188,7 @@ export function mapOdpis(json: J): KrsExtract {
     entity: {
       krs, nip: nip && isValidNip(nip) ? nip : null, regon,
       registry: str(head.rejestr) === 'RejS' ? 'krs_s' : 'krs_p',
-      country: 'PL', name, legalForm: form, status, statusSince: proceeding?.since ?? null,
+      country: 'PL', name, legalForm: form, status, statusSince: proceeding?.since ?? null, filings: lastFilings(d3),
       registeredAt: toIsoDate(str(head.dataRejestracjiWKRS)),
       deregisteredAt: toIsoDate(str(head.dataWykreslenia)),
       shareCapital: capital, shareCapitalPaid: capitalPaid,
