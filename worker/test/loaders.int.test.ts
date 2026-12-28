@@ -29,6 +29,13 @@ describe.skipIf(!url)('loadery (Postgres)', () => {
     expect(r.relationshipsAdded).toBe(6);
     const [e] = await sql`select e.name, e.teryt_voiv, p.code from entity e join pkd_code p on p.id = e.primary_pkd_id where e.id = ${r.entityId}`;
     expect(e).toMatchObject({ teryt_voiv: '14', code: '62.01.Z' });
+    // odczyt bez liczby sprawozdań (starsza wersja programu) nie udaje, że są odczytane
+    const other = { ...x, relationships: [], entity: { ...x.entity, krs: '0099990208', nip: null, regon: null, filings: undefined } };
+    const o = await loadKrsExtract(sql, other, { asOf: '2026-12-10' });
+    expect((await sql`select fs_count from entity where id = ${o.entityId}`)[0]!.fs_count).toBeNull();
+    await loadKrsExtract(sql, { ...other, entity: { ...other.entity, filings: { count: 2, lastEnd: '2025-12-31', lastFiled: '2026-07-01', coveredTo: '2025-12-31' } } }, { asOf: '2026-12-10' });
+    await loadKrsExtract(sql, other, { asOf: '2026-12-10' });
+    expect((await sql`select fs_count, fs_covered_to::text from entity where id = ${o.entityId}`)[0]).toMatchObject({ fs_count: 2, fs_covered_to: '2025-12-31' });
     const rels = await sql`select role::text, ownership_pct::float from relationship where target_entity_id = ${r.entityId} and valid_to is null order by role, ownership_pct`;
     expect(rels.map((x) => x.role)).toEqual(expect.arrayContaining(['board_president', 'board_member', 'supervisory_board', 'proxy', 'shareholder']));
     // spółka-matka z KRS została założona jako podmiot i zakolejkowana do pobrania
