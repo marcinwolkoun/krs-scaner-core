@@ -82,7 +82,9 @@ export function mapOdpis(json: J): KrsExtract {
   const d3 = odpis?.dane?.dzial3 ?? {};
   const d6 = odpis?.dane?.dzial6 ?? {};
 
-  const dp = d1.danePodmiotu ?? {};
+  // oddział zagranicznego przedsiębiorcy ma te same pola pod innymi nazwami węzłów
+  const dp = d1.danePodmiotu ?? d1.danePodmiotuZagranicznego ?? {};
+  const seat = d1.siedzibaIAdres ?? d1.siedzibaIAdresPodmiotuZagranicznego ?? {};
   const nip = str(dp?.identyfikatory?.nip);
   const regon = normalizeRegon(str(dp?.identyfikatory?.regon));
   const krs = normalizeKrs(str(head.numerKRS) ?? '');
@@ -101,8 +103,8 @@ export function mapOdpis(json: J): KrsExtract {
   const proceeding = deregistered ? null : currentProceeding(d6);
   const status: EntityStatus = deregistered ? 'deregistered' : proceeding?.status ?? 'active';
 
-  const siedziba = d1?.siedzibaIAdres?.siedziba ?? {};
-  const adres = d1?.siedzibaIAdres?.adres ?? {};
+  const siedziba = seat.siedziba ?? {};
+  const adres = seat.adres ?? {};
 
   const pkd: KrsExtract['entity']['pkd'] = [];
   const pkdCode = (p: J) => {
@@ -160,6 +162,11 @@ export function mapOdpis(json: J): KrsExtract {
     if (m.czyZawieszona === true) warnings.push('Zawieszony członek organu');
     rel.push({ holder: { person }, role: boardRole(str(m.funkcjaWOrganie)), functionTitle: safeFunction(str(m.funkcjaWOrganie)) });
   }
+  // osoby reprezentujące przedsiębiorcę zagranicznego w oddziale: często bez wpisanej funkcji
+  for (const m of arr(d2.osobyReprezentujacePZ)) {
+    const person = personOf(m);
+    if (person) rel.push({ holder: { person }, role: 'board_member', functionTitle: safeFunction(str(m.funkcjaWOddziale)) ?? 'REPREZENTANT W ODDZIALE' });
+  }
   for (const organ of arr(d2.organNadzoru)) {
     const role: RelationRole = /KOMISJA REWIZYJNA/i.test(str(organ.nazwa) ?? '') ? 'audit_committee' : 'supervisory_board';
     for (const m of arr(organ.sklad)) {
@@ -194,8 +201,8 @@ export function mapOdpis(json: J): KrsExtract {
         terytVoiv: terytOfVoivodeship(str(siedziba.wojewodztwo)),
         country: str(adres.kraj) ?? 'POLSKA',
       },
-      email: str(d1?.siedzibaIAdres?.adresPocztyElektronicznej),
-      website: str(d1?.siedzibaIAdres?.adresStronyInternetowej),
+      email: str(seat.adresPocztyElektronicznej),
+      website: str(seat.adresStronyInternetowej),
       pkd,
     },
     representation: repr ? { bodyName: str(repr.nazwaOrganu), rule: str(repr.sposobReprezentacji) } : null,

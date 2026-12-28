@@ -47,6 +47,18 @@ describe('mapper odpisu KRS – prawdziwe odpowiedzi API (nagrane 10.12.2026)', 
   const partnership = (forma: string, dzial1: object) => mapOdpis({ odpis: { naglowekA: { rejestr: 'RejP', numerKRS: '0099990009' }, dane: { dzial1: { danePodmiotu: { nazwa: 'GAMA  TEST\nSPÓŁKA', formaPrawna: forma }, ...dzial1 } } } });
   const os = (n: string) => ({ nazwisko: { nazwiskoICzlon: `${n}******` }, imiona: { imie: 'J***' }, identyfikator: { pesel: '8**********' } });
 
+  it('oddział zagranicznego przedsiębiorcy: nazwa, polski adres i osoby reprezentujące', () => {
+    const x = mapOdpis({ odpis: { naglowekA: { rejestr: 'RejP', numerKRS: '0099990008' }, dane: {
+      dzial1: {
+        danePodmiotuZagranicznego: { nazwa: 'OMEGA TEST ODDZIAŁ W POLSCE', formaPrawna: 'ODDZIAŁ ZAGRANICZNEGO PRZEDSIĘBIORCY', identyfikatory: {} },
+        siedzibaIAdresPodmiotuZagranicznego: { siedziba: { kraj: 'POLSKA', wojewodztwo: 'MAZOWIECKIE', miejscowosc: 'WARSZAWA' }, adres: { ulica: 'UL. TESTOWA', nrDomu: '1', miejscowosc: 'WARSZAWA', kodPocztowy: '00-001', kraj: 'POLSKA' }, siedzibaIAdresZakladuGlownego: { kraj: 'FRANCJA', miejscowosc: 'PARYŻ' } },
+      },
+      dzial2: { osobyReprezentujacePZ: [os('A'), { ...os('B'), funkcjaWOddziale: 'DYREKTOR ODDZIAŁU' }] },
+    } } });
+    expect(x.entity).toMatchObject({ name: 'OMEGA TEST ODDZIAŁ W POLSCE', legalForm: 'foreign_branch', shareCapital: null, address: { city: 'WARSZAWA', voivodeship: 'mazowieckie', postalCode: '00-001' } });
+    expect(x.relationships.map((r) => [r.role, r.functionTitle])).toEqual([['board_member', 'REPREZENTANT W ODDZIALE'], ['board_member', 'DYREKTOR ODDZIAŁU']]);
+  });
+
   it('spółka komandytowa: komplementariusz, komandytariusz i suma komandytowa', () => {
     const x = partnership('SPÓŁKA KOMANDYTOWA', { wspolnicyPartnerzy: [
       { nazwa: 'GAMA TEST SP. Z O.O.', krs: { krs: '0099990002' }, czyJestKomandytariuszem: false },

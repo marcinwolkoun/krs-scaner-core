@@ -68,8 +68,8 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
 
   const d1 = isObj(odpis.dane.dzial1) ? odpis.dane.dzial1 : {};
   const sub = (o: Obj, k: string): Obj => (isObj(o[k]) ? o[k] : {});
-  const names = spans(sub(d1, 'danePodmiotu').nazwa, (v) => text(v.nazwa));
-  const addresses = spans(sub(d1, 'siedzibaIAdres').adres, address);
+  const names = spans({ ...sub(d1, 'danePodmiotuZagranicznego'), ...sub(d1, 'danePodmiotu') }.nazwa, (v) => text(v.nazwa));
+  const addresses = spans({ ...sub(d1, 'siedzibaIAdresPodmiotuZagranicznego'), ...sub(d1, 'siedzibaIAdres') }.adres, address);
   const capital = spans(sub(d1, 'kapital').wysokoscKapitaluZakladowego ?? sub(d1, 'kapitalPSA').wysokoscKapitaluAkcyjnego, amount);
 
   const holders: HistorySummary['holders'] = [];
