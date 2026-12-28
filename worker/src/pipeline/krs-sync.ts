@@ -9,6 +9,7 @@ import { httpGet, HttpError } from '../connectors/core/http.js';
 import { KRS_BASE_URL } from '../connectors/krs/connector.js';
 import { CircuitOpenError, type withPolicies } from '../connectors/core/with-policies.js';
 import type { KrsQuery } from '../connectors/krs/connector.js';
+import { struckOffDate } from '../connectors/krs/struck.js';
 import type { KrsExtract } from '../connectors/core/canonical.js';
 import type { ConnectorMode } from '../connectors/core/types.js';
 import { loadKrsExtractSafely } from '../loaders/krs-loader.js';
@@ -119,14 +120,28 @@ async function releaseUnprocessed(sql: Sql, items: { krs: string }[]) {
             where krs in ${sql(items.map((i) => i.krs))}`;
 }
 
-export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
+/**
+ * Spółka z bazy bez aktualnego odpisu: sprawdza w odpisie pełnym, czy została wykreślona, i zapisuje to w statusie.
+ * Bez tego wykreślone spółki zostawałyby na stronie jako czynne. Numerów spoza bazy nie dodajemy.
+ */
+export async function markStruckOff(sql: Sql, api: Pick<KrsApi, 'fetchRaw'>, krs: string, mode: ConnectorMode): Promise<boolean> {
+  const [known] = await sql`select 1 from public.entity where krs = ${krs} and status <> 'deregistered'`;
+  if (!known) return false;
+  const raws = await api.fetchRaw({ krs, kind: 'pelny' }, { mode, runId: 0 });
+  const date = struckOffDate(JSON.parse(Buffer.from(raws[0]!.body).toString('utf8')));
+  if (!date) return false;
+  await sql`update public.entity set status = 'deregistered', deregistered_at = ${date}, status_since = ${date} where krs = ${krs}`;
+  return true;
+}
+
+export interface ProcessStats { ok: number; struckOff: number; notFound: number; failed: number; relationships: number }
 
 export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; maxMinutes?: number; log?: (m: string) => void;
   /** Tylko spółki, które już są w bazie (aktualizacja po wpisach z biuletynu), bez dodawania nowych – gdy baza jest blisko limitu planu. */
   onlyExisting?: boolean }): Promise<ProcessStats> {
   // Limit czasu: po nim nie bierzemy nowych pozycji, a niezrobione wracają do kolejki (kolejne kroki zdążą się wykonać).
   const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
-  const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
+  const stats: ProcessStats = { ok: 0, struckOff: 0, notFound: 0, failed: 0, relationships: 0 };
   const batch = await sql<{ krs: string; priority: number }[]>`
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
     where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
@@ -155,6 +170,18 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
           continue;
         }
         const notFound = e instanceof HttpError && e.status === 404;
+        if (notFound) {
+          try {
+            if (await markStruckOff(sql, api, item.krs, opts.mode)) stats.struckOff++;
+          } catch (err) {
+            // odpisu pełnego może nie być; przy innym błędzie ponawiamy później, żeby nie zgubić wykreślenia
+            if (!(err instanceof HttpError && err.status === 404)) {
+              stats.failed++;
+              await sql`update etl.krs_queue set last_error = ${`wykreślenie: ${String((err as Error).message)}`.slice(0, 500)}, next_due_at = now() + interval '2 hours' where krs = ${item.krs}`;
+              continue;
+            }
+          }
+        }
         if (notFound) stats.notFound++; else stats.failed++;
         await sql`update etl.krs_queue set last_error = ${String((e as Error).message).slice(0, 500)},
                     done_at = ${notFound ? sql`now()` : null},
