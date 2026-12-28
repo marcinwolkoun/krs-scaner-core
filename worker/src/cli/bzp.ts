@@ -21,9 +21,11 @@ async function loadDay(day: string) {
   }
   const awards = [...byId.values()];
   const all = awards.flatMap((a) => a.winners);
+  // dwa osobne wyszukania: z „or” baza przeglądała całą tabelę zamiast indeksów
   const known = await sql<{ nip: string; regon: string | null }[]>`
-    select nip, regon from public.entity where nip = any(${[...new Set(all.flatMap((w) => w.nip ?? []))]}::text[])
-      or regon = any(${[...new Set(all.flatMap((w) => (w.nip ? [] : w.regon ?? [])))]}::text[])`;
+    select nip, regon from public.entity where nip = any(${[...new Set(all.flatMap((w) => w.nip ?? []))]}::bpchar[])
+    union
+    select nip, regon from public.entity where regon = any(${[...new Set(all.flatMap((w) => (w.nip ? [] : w.regon ?? [])))]}::text[])`;
   const nips = new Set(known.map((k) => k.nip));
   const byRegon = new Map(known.filter((k) => k.regon && k.nip).map((k) => [k.regon!, k.nip]));
   const rows = awards.map((a) => ({
