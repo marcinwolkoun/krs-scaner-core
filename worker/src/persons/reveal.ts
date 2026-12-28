@@ -65,8 +65,11 @@ export async function revealPerson(sql: Sql, entityId: string, input: RevealInpu
 
     // te same dane osoby (np. drugi podpis) mogły już zostać ujawnione wcześniej
     if (hits.length > 1) {
+      // niejednoznaczne wracają w każdym przebiegu; do przeglądu wpisujemy je raz
+      const payload = tx.json({ entityId, candidates: hits.map((h) => h.id).sort(), evidence: ev.kind });
       await tx`insert into etl.review_queue (kind, payload)
-               values ('person_reveal_ambiguous', ${tx.json({ entityId, candidates: hits.map((h) => h.id), evidence: ev.kind })})`;
+               select 'person_reveal_ambiguous', ${payload}::jsonb
+               where not exists (select 1 from etl.review_queue where kind = 'person_reveal_ambiguous' and payload = ${payload}::jsonb)`;
       return { action: 'ambiguous', personId: null, candidates: hits.map((h) => h.id) };
     }
 
