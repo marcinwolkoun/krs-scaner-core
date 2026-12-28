@@ -60,6 +60,28 @@ export async function discoverRange(sql: Sql, count: number, maxKrs = 1_400_000)
   return { from, to, added: ins!.n };
 }
 
+/**
+ * Zakres od najnowszych numerów w dół, aż do miejsca, do którego doszedł kursor rosnący (`discoverRange`).
+ * Nowe spółki są najczęściej szukane, a numery z góry prawie zawsze istnieją. Priorytet 7: przed starymi numerami z zakresu.
+ */
+export async function discoverNewest(sql: Sql, count: number): Promise<{ from: number; to: number; added: number }> {
+  const [r] = await sql<[{ low: number; top: number }]>`
+    select coalesce((select position from etl.backfill_cursor where name = 'krs'), 0)::int as low,
+           coalesce((select position from etl.backfill_cursor where name = 'krs-od-najnowszych'), (select max(krs)::bigint + 1 from etl.krs_queue), 1)::int as top`;
+  const to = r!.top - 1;
+  const from = Math.max(r!.low + 1, to - count + 1);
+  if (from > to) return { from, to, added: 0 };
+  const [ins] = await sql<[{ n: number }]>`
+    with ins as (
+      insert into etl.krs_queue (krs, priority, reason)
+      select lpad(g::text, 10, '0'), 7, 'zakres' from generate_series(${from}::bigint, ${to}::bigint) g
+      on conflict (krs) do nothing returning 1)
+    select count(*)::int as n from ins`;
+  await sql`insert into etl.backfill_cursor (name, position) values ('krs-od-najnowszych', ${from})
+            on conflict (name) do update set position = excluded.position, updated_at = now()`;
+  return { from, to, added: ins!.n };
+}
+
 export async function discoverFromBulletin(sql: Sql, dates: string[], log = console.log) {
   let total = 0;
   for (const d of dates) {
@@ -77,7 +99,7 @@ export async function discoverFromMsig(sql: Sql) {
 
 /** Ile nowych numerów z zakresu dołożyć, żeby w kolejce czekało ich `target` (nie rośnie bez końca, gdy przebiegi nie nadążają). */
 export async function rangeTopUp(sql: Sql, target: number): Promise<number> {
-  const [r] = await sql<[{ n: number }]>`select count(*)::int as n from etl.krs_queue where done_at is null and priority = 9`;
+  const [r] = await sql<[{ n: number }]>`select count(*)::int as n from etl.krs_queue where done_at is null and priority = 7`;
   return Math.max(0, target - r!.n);
 }
 
@@ -109,7 +131,7 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
     where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
                     and (${!!opts.onlyExisting} = false or exists (select 1 from public.entity e where e.krs = etl.krs_queue.krs::bpchar))
-                  order by priority, next_due_at limit ${opts.limit} for update skip locked)
+                  order by priority, next_due_at, krs desc limit ${opts.limit} for update skip locked)
     returning krs, priority`;
   // „returning” nie zachowuje kolejności z podzapytania, a w limicie czasu mieści się tylko część partii
   const work = [...batch].sort((a, b) => a.priority - b.priority);

@@ -18,7 +18,7 @@ import { modeFromEnv, QuotaExceededError, withPolicies } from '../connectors/cor
 import { connect } from '../loaders/db.js';
 import { loadVatStatus } from '../loaders/vat-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
-import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
+import { discoverFromBulletin, discoverFromHolders, discoverNewest, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
 import { syncHistory } from '../pipeline/krs-history.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
 import { publishSitemaps } from '../seo/publish.js';
@@ -66,7 +66,7 @@ await step('krs.discover', async () => ({
   // pełna baza: kolejne numery KRS (KRS_RANGE_TARGET albo KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
   range: await (async () => {
     const n = sizeOk ? await rangeCount() : 0;
-    return n > 0 ? discoverRange(sql, n) : null;
+    return n > 0 ? discoverNewest(sql, n) : null;
   })(),
   dbMb: mb,
 }));
