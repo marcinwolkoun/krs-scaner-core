@@ -63,6 +63,8 @@ describe('stan z działu 6 odpisu', () => {
     expect(currentProceeding({ postepowanieUpadlosciowe: [bank('01.02.2010', '01.02.2012'), bank('11.02.2024', null)] })!.since).toBe('2024-02-11');
     expect(currentProceeding({ likwidacja: [{ otwarcieLikwidacji: 'UCHWAŁA Z DNIA 27 WRZEŚNIA 2023 ROKU, REP. A NR 4178/2023' }] })!.since).toBe('2023-09-27');
     expect(lastDateIn('24.02.2021 R. ZGROMADZENIE WSPÓLNIKÓW, 24.02.2021')).toBe('2021-02-24');
+    expect(lastDateIn('REP. A: 1334/2023, 2023-10-27, NOTARIUSZ')).toBe('2023-10-27');
+    expect(lastDateIn('3.11,2022;  NOTARIUSZ')).toBe('2022-11-03');
     expect(lastDateIn('NR 13.45.2020, 31.02.2020, REP. 12/2020, 01.01.2099')).toBeNull();
   });
 

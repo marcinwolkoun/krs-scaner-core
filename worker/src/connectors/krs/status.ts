@@ -43,7 +43,8 @@ const MONTHS = ['STYCZNIA', 'LUTEGO', 'MARCA', 'KWIETNIA', 'MAJA', 'CZERWCA', 'L
 export function lastDateIn(text: string, today = new Date().toISOString().slice(0, 10)): string | null {
   const iso = (y: string, m: number, d: string) => `${y}-${String(m).padStart(2, '0')}-${d.padStart(2, '0')}`;
   const found = [
-    ...[...text.matchAll(/(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/g)].map((m) => iso(m[3]!, Number(m[2]), m[1]!)),
+    ...[...text.matchAll(/(?<!\d)(\d{1,2})[.,/-](\d{1,2})[.,/-](\d{4})(?!\d)/g)].map((m) => iso(m[3]!, Number(m[2]), m[1]!)),
+    ...[...text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)].map((m) => iso(m[1]!, Number(m[2]), m[3]!)),
     ...[...text.toUpperCase().matchAll(new RegExp(`(?<!\\d)(\\d{1,2})\\s+(${MONTHS.join('|')})\\s+(\\d{4})`, 'g'))].map((m) => iso(m[3]!, MONTHS.indexOf(m[2]!) + 1, m[1]!)),
   ].filter((d) => d >= '1990' && d <= today && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d));
   return found.sort().at(-1) ?? null;
