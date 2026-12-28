@@ -36,6 +36,22 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u2)::text, true);
   if not etl.is_member() then raise exception 'FAIL tryb otwarty'; end if;
   perform public.web_owner_signup_mode(k, 'invite');
+  -- 5b. zablokowany po usunięciu konta nie zakłada go od nowa (także w trybie otwartym)
+  perform public.web_owner_signup_mode(k, 'open');
+  perform public.web_owner_member_set(k, 'zaproszony@example.com', 'block');
+  perform set_config('request.jwt.claims', json_build_object('sub', uid)::text, true);
+  perform public.web_member_delete_me();
+  if not exists (select 1 from etl.member where email = 'zaproszony@example.com' and status = 'blocked' and user_id is null) then
+    raise exception 'FAIL wpis zablokowany zniknął';
+  end if;
+  begin
+    insert into auth.users(id, email) values (gen_random_uuid(), 'zaproszony@example.com');
+    raise exception 'FAIL zablokowany założył konto ponownie';
+  exception when sqlstate 'P0001' then
+    if sqlerrm like 'FAIL%' then raise; end if;
+  end;
+  perform public.web_owner_signup_mode(k, 'invite');
+  perform set_config('request.jwt.claims', json_build_object('sub', u2)::text, true);
   -- 6. rola authenticated: status i usunięcie własnego konta; brak dostępu do tabeli i funkcji właściciela bez klucza
   set local role authenticated;
   r := public.web_member_status();

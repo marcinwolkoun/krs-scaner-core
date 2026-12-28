@@ -61,10 +61,8 @@ begin
 end $$;
 revoke execute on function etl.auth_user_link() from public;
 
-drop trigger if exists ks_member_gate on auth.users;
 create trigger ks_member_gate before insert on auth.users
   for each row execute function etl.auth_user_gate();
-drop trigger if exists ks_member_link on auth.users;
 create trigger ks_member_link after insert or update of email_confirmed_at on auth.users
   for each row execute function etl.auth_user_link();
 
@@ -97,7 +95,7 @@ end $$;
 revoke execute on function public.web_member_status() from public;
 grant execute on function public.web_member_status() to authenticated, service_role;
 
--- Usunięcie własnego konta (RODO): kasuje użytkownika z auth.users i jego wpis.
+-- Usunięcie własnego konta (RODO): kasuje użytkownika z auth.users i jego wpis (poza wpisem zablokowanym).
 create or replace function public.web_member_delete_me() returns boolean
 language plpgsql security definer set search_path = pg_catalog as $$
 declare
@@ -106,6 +104,8 @@ begin
   if uid is null then
     raise exception 'brak dostępu' using errcode = '42501';
   end if;
+  -- Zablokowany wpis zostaje (bez user_id), żeby po usunięciu konta nie dało się założyć go od nowa.
+  update etl.member set user_id = null where user_id = uid and status = 'blocked';
   delete from etl.member where user_id = uid;
   delete from auth.users where id = uid;
   return true;
