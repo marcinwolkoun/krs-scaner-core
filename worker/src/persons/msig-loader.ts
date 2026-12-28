@@ -42,7 +42,7 @@ interface CurrentRow {
  * Dla spółek w bazie: osoby, których ostatnie zdarzenie w MSiG to wpis (add),
  * dopasowuje do osób zanonimizowanych z API KRS (revealPerson).
  */
-export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: number; maxMinutes?: number; concurrency?: number } = {}) {
+export async function revealFromMsig(sql: Sql, opts: { krs?: string; skipShareholders?: boolean; limit?: number; maxMinutes?: number; concurrency?: number } = {}) {
   const rows = await sql<CurrentRow[]>`
     with ranked as (
       select e.*, row_number() over (
@@ -55,7 +55,7 @@ export async function revealFromMsig(sql: Sql, opts: { krs?: string; limit?: num
            r.pesel_hmac, r.pesel_first_digit, r.entry_date::text, r.function_title
     from ranked r
     join public.entity en on en.krs = r.krs
-    where r.rn = 1 and r.op = 'add' and r.revealed_at is null
+    where r.rn = 1 and r.op = 'add' and r.revealed_at is null ${opts.skipShareholders ? sql`and r.role <> 'shareholder'` : sql``}
     -- partiami (limit): najpierw wspólnicy, a w obrębie grupy losowo, żeby niedopasowane osoby nie blokowały reszty w kolejnych przebiegach
     order by ${opts.limit ? sql`(r.role = 'shareholder') desc, random()` : sql`r.krs`}
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}`;

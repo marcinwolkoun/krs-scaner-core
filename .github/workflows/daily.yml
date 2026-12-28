@@ -52,7 +52,8 @@ jobs:
       KRS_TOTAL_MINUTES: '99' # kolejka + historia z odpisów pełnych (historia rusza dopiero, gdy kolejka skończy się wcześniej)
       MSIG_REVEAL_LIMIT: '5000'
       MSIG_REVEAL_CONCURRENCY: '3'
-      MSIG_REVEAL_MAX_MINUTES: '95'
+      MSIG_NAMES_MAX_MINUTES: '40'
+      MSIG_REVEAL_MAX_MINUTES: '50'
       KRS_RANGE_TARGET: '40000'
       # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 5,3 GB (pomiar 27.12: 7,5 KB na podmiot); powyżej 90% dysk rośnie za dopłatą.
       DB_SIZE_LIMIT_MB: '5800'

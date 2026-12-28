@@ -115,6 +115,57 @@ describe.skipIf(!url)('MSiG: zdarzenia osób i ujawnianie (Postgres)', () => {
   });
 });
 
+describe.skipIf(!url)('MSiG: nazwiska wspólników partiami (Postgres)', () => {
+  const sql = url ? connect(url) : (null as never);
+  afterAll(async () => { await sql?.end(); });
+  const A = '0099900001', B = '0099900002';
+  const pesel = (d: number, tail: string) => `${d}${'0'.repeat(9 - tail.length)}${tail}1`.slice(0, 11).padEnd(11, '7');
+  const event = (krs: string, position: number, first: string, last: string, p: string | null, extra: object = {}) => ({
+    position, krs, entryNo: 1, entryDate: '2020-05-05', op: 'add' as const, role: 'shareholder' as const, functionTitle: null,
+    firstName: first, secondNames: null, lastName: last, lastNameAlt: null, pesel: p, ...extra });
+  const holder = async (krs: string, first: string, last: string, digit: string) => {
+    const [e] = await sql<[{ id: string }]>`select id from public.entity where krs = ${krs}`;
+    const p = await resolvePerson(sql, { firstName: first, secondNames: null, lastName: last, peselMasked: `${digit}**********`, anonymized: true }, krs);
+    await sql`insert into public.relationship (target_entity_id, holder_person_id, role, source) values (${e.id}, ${p.id}, 'shareholder', 'krs')`;
+    return p.id;
+  };
+  const names = async (krs: string) => (await sql<{ n: string; id: string }[]>`
+    select p.first_name || ' ' || p.last_name as n, p.id from public.relationship r join public.person p on p.id = r.holder_person_id
+    join public.entity e on e.id = r.target_entity_id where e.krs = ${krs} and r.role = 'shareholder' and r.source = 'krs' order by 1`);
+
+  it('łączy jedną osobę w dwóch spółkach, a niejednoznacznych nie odgaduje', async () => {
+    const { saveShareholders, nameShareholders } = await import('../src/persons/shareholder-names.js');
+    const jan = pesel(8, '12');
+    await holder(A, 'J**', 'T********', '8');
+    await holder(B, 'J**', 'T********', '8');
+    await holder(B, 'E**', 'W****-N****', '7');
+    await holder(B, 'O***', 'Z*****', '9'); // dwie osoby z archiwum pasują do tej maski
+    await holder(B, 'A**', 'K*** N***', '6'); // spacja w masce nie może zastąpić litery
+    const meta = { id: 900001, number: '1/2020', date: '2020-05-10', sizeKb: 1 };
+    const events = [
+      event(A, 1, 'Jan', 'Testowski', jan), event(A, 1, 'Jan', 'Testowski', jan, { op: 'remove' }), // zmiana udziałów w jednym wpisie
+      event(B, 2, 'Jan', 'Testowski', jan),
+      event(B, 2, 'Ewa', 'Wzorowanowak', pesel(7, '34'), { lastNameAlt: 'Wzoro-Nowak' }),
+      event(B, 2, 'Olga', 'Zebrak', pesel(9, '56')), event(B, 2, 'Olaf', 'Zubrak', pesel(9, '78')),
+      event(B, 2, 'Ada', 'Kowalnow', pesel(6, '90')),
+      event('0099999999', 3, 'Iga', 'Obca', null), event(B, 2, 'Jan', 'Testowski', jan, { role: 'board_member' }),
+    ];
+    const parsed = { entries: 3, events, warnings: [] };
+    expect(await saveShareholders(sql, meta, parsed, new Set(['0099999999']))).toBe(7);
+    expect(await saveShareholders(sql, meta, parsed, new Set())).toBe(1); // ponowne czytanie dopisuje tylko brakujące
+    const r = await nameShareholders(sql, { batch: 1, maxMinutes: 1 });
+    expect(r).toMatchObject({ people: 3, named: 2, joined: 1, conflicts: 0 });
+    const a = await names(A), b = await names(B);
+    expect(a.find((x) => x.n === 'Jan Testowski')!.id).toBe(b.find((x) => x.n === 'Jan Testowski')!.id);
+    expect(b.map((x) => x.n)).toEqual(expect.arrayContaining(['Ewa Wzoro-Nowak', 'O*** Z*****', 'A** K*** N***']));
+    // następny odpis z KRS trafia w te same osoby, a drugi przebieg niczego nie zmienia
+    expect((await resolvePerson(sql, { firstName: 'J**', secondNames: null, lastName: 'T********', peselMasked: '8**********', anonymized: true }, B)).id).toBe(a.find((x) => x.n === 'Jan Testowski')!.id);
+    expect((await nameShareholders(sql, { maxMinutes: 1 })).people).toBe(0);
+    const [w] = await sql<[{ j: { items: { status: string; name: string | null; source: { monitor: string } | null }[] } }]>`select public.web_company_shareholders(${A}) as j`;
+    expect(w.j.items.find((i) => i.name === 'Jan Testowski')).toMatchObject({ status: 'named', source: { monitor: '1/2020' } });
+  });
+});
+
 describe.skipIf(!url)('funkcje API i kolejka (Postgres)', () => {
   const sql = url ? connect(url) : (null as never);
   afterAll(async () => { await sql?.end(); });
