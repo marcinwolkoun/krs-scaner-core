@@ -26,7 +26,8 @@
     "knf": "tsx src/cli/knf.ts",
     "sankcje": "tsx src/cli/sankcje.ts",
     "grants": "tsx src/cli/grants.ts",
-    "bzp": "tsx src/cli/bzp.ts"
+    "bzp": "tsx src/cli/bzp.ts",
+    "privacy:files": "tsx src/cli/privacy-files.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",
