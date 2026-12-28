@@ -1,0 +1,23 @@
+# Repozytorium jest publiczne: sprawdzamy, czy do plików nie trafił numer PESEL. Wynik podaje plik i wiersz, nigdy numer.
+name: Kontrola wrażliwych danych
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pliki:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npm run privacy:files
