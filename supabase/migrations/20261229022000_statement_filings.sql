@@ -32,7 +32,7 @@ begin
        or position('email = excluded.email, last_synced_at = now()' in d) = 0 then raise exception 'load_krs_extract: nie znaleziono miejsca na zmianę'; end if;
     d := replace(d, 'website, email, last_synced_at)', 'website, email, fs_count, fs_last_end, fs_last_filed, fs_covered_to, last_synced_at)');
     d := replace(d, 'e->>''website'', e->>''email'', now())',
-      'e->>''website'', e->>''email'', least((e->>''fs_count'')::int, 32767), (e->>''fs_last_end'')::date, (e->>''fs_last_filed'')::date, (e->>''fs_covered_to'')::date, now())');
+      'e->>''website'', e->>''email'', (e->>''fs_count'')::smallint, (e->>''fs_last_end'')::date, (e->>''fs_last_filed'')::date, (e->>''fs_covered_to'')::date, now())');
     -- odczyt bez wzmianek (starsza wersja programu) nie kasuje znanych
     d := replace(d, 'email = excluded.email, last_synced_at = now()', 'email = excluded.email, last_synced_at = now(),
     fs_count = coalesce(excluded.fs_count, entity.fs_count),
