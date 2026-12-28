@@ -1,0 +1,21 @@
+# Tymczasowa próba: czym różni się tekst z pdftotext na runnerze. Bez treści: liczby i kształt (litery i cyfry zasłonięte).
+name: Próba tekstu MSiG
+on:
+  push:
+    branches: ['claude/project-thread-9kxq3q']
+    paths: ['.github/workflows/proba-msig.yml']
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: sudo apt-get install -y --no-install-recommends poppler-utils >/dev/null; pdftotext -v 2>&1 | head -1; cat /etc/os-release | head -2; fc-list | wc -l
+      - run: |
+          curl -sS --max-time 600 -o a.pdf 'https://wyszukiwarka-msig.ms.gov.pl/api/Monitor/Download?id=178&fileId=true'
+          sha256sum a.pdf; pdftotext -raw -enc UTF-8 a.pdf a.txt
+          f=a.txt; lc() { printf '%s: %s\n' "$1" "$(grep -coP "$2" $f)"; }
+          wc -lc $f; lc glue '\d\.[A-ZŁŚŻ]'; lc poz '^Poz\. \d+\.'; lc pozglue 'Poz\.\d'; lc krs 'KRS \d{10}'; lc krsglue 'KRS\d{10}'; lc krsline '^\d{10}\.'; lc wsp 'Dane wspólników'; lc wspglue 'Danewspólników'; lc tresc 'następującej treści:'; lc trescglue 'następującejtreści'; lc rubglue 'Rub\.\d'; lc sekcja '^XV'; lc onezone '\d 1\. '; lc oneglue '\d 1\.[A-Z]'
+          n=$(grep -n '0000939280' a.txt | head -1 | cut -d: -f1); echo "wiersz $n"
+          sed -n "$((n-3)),$((n+30))p" a.txt | perl -CSD -pe 's/\p{Lu}/A/g; s/\p{Ll}/a/g; s/\d/9/g'
