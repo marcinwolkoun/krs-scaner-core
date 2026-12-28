@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       full: ${{ steps.run.outputs.full }}
-    timeout-minutes: 115 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem agregaty i odświeżenie strony
+    timeout-minutes: 150 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem odświeżenie strony: 3–5 min przy 240 tys. podmiotów, po pełnym KRS do ok. 15 min
     defaults:
       run:
         working-directory: worker
@@ -104,7 +104,7 @@ jobs:
         # przebudowujemy go po każdym przebiegu (także nieudanym, bo część danych mogła już wejść).
         if: always() && steps.guard.outputs.run == 'true'
         # Przy pełnym KRS liczenie statystyk trwa dłużej niż domyślny limit zapytania (2 min).
-        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '20min'" -c 'select public.refresh_web_snapshot()'
+        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '40min'" -c 'select public.refresh_web_snapshot()'
 
   nastepny:
     needs: daily
