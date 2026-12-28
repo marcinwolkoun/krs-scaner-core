@@ -172,6 +172,7 @@ describe('identyfikatory i formaty', () => {
       ['1000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 5000 ZŁ', 5000, 1000, 5000], // stary nominał poniżej 50 zł
     ];
     for (const [text, capital, count, value] of cases) expect(parseSharesText(text, capital), text).toEqual({ count, value });
+    expect(parseSharesText('1.987 UDZIAŁÓW O WARTOŚCI NOMINALNEJ 68,250303766707169 ZŁOTYCH KAŻDY UDZIAŁ O ŁĄCZNEJ WARTOŚCI NOMINALNEJ 135.613,353584447144803 ZŁOTYCH')).toEqual({ count: 1987, value: 135613.35 });
     expect(parseSharesText('BRAK DANYCH')).toEqual({ count: null, value: null });
   });
 });

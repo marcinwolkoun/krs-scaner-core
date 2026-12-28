@@ -34,8 +34,11 @@ export function parsePlAmount(s: string | number | null | undefined): number | n
   return t !== '' && Number.isFinite(n) ? n : null;
 }
 
-/** Kwota z wolnego tekstu wpisu. Trzy cyfry po ostatnim znaku to tysiące („4,000 ZŁ”, „12 200.000”), jedna lub dwie to grosze („5,000.00”). */
+/** Kwota z wolnego tekstu wpisu. Trzy cyfry po ostatnim znaku to tysiące („4,000 ZŁ”, „12 200.000”), jedna lub dwie to grosze („5,000.00”),
+ * a co najmniej cztery ciągiem to długie rozwinięcie dziesiętne („135.613,353584447”). */
 function amountInText(t: string): number {
+  const long = /^(.*)[.,](\d{4,})$/.exec(t);
+  if (long) return Math.round(Number(`${long[1]!.replace(/[^\d]/g, '')}.${long[2]}`) * 100) / 100;
   const m = /^(.*?)(?:[.,](\d{1,2}))?$/.exec(t.replace(/\s/g, ''))!;
   return Number(m[1]!.replace(/[.,]/g, '') + (m[2] ? `.${m[2]}` : ''));
 }
