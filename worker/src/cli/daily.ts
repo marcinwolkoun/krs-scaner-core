@@ -21,6 +21,7 @@ import { saveRawDocument } from '../loaders/raw-document.js';
 import { discoverFromBulletin, discoverFromHolders, discoverNewest, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
 import { syncHistory } from '../pipeline/krs-history.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
+import { nameShareholders } from '../persons/shareholder-names.js';
 import { publishSitemaps } from '../seo/publish.js';
 import { SupabaseStorageWriter } from '../seo/storage.js';
 
@@ -86,10 +87,15 @@ if (sizeOk && process.env.KRS_TOTAL_MINUTES) await step('krs.history', () => syn
 }));
 };
 // Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
-const revealStep = () => step('msig.reveal', () => revealFromMsig(sql, {
+// Wspólnicy (jedyne nazwiska widoczne na stronie) idą najpierw i partiami, reszta ról pojedynczo.
+const revealStep = async () => {
+if (hardOk) await step('msig.names', () => nameShareholders(sql, { maxMinutes: Number(process.env.MSIG_NAMES_MAX_MINUTES ?? 40) }));
+await step('msig.reveal', () => revealFromMsig(sql, {
+  skipShareholders: true,
   limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300), maxMinutes: Number(process.env.MSIG_REVEAL_MAX_MINUTES ?? 60),
   concurrency: Number(process.env.MSIG_REVEAL_CONCURRENCY ?? 1),
 }));
+};
 // Biała Lista VAT: raz na dobę (UTC), paczkami po 30 NIP w jednym zapytaniu (limit MF liczy zapytania).
 const vatStep = async () => { if (hardOk) await step('vat.check', async () => {
   const [done] = await sql<{ n: number }[]>`

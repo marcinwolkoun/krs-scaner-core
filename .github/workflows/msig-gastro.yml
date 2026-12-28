@@ -1,14 +1,14 @@
-# Wznawialne przejście po archiwum MSiG 2010–2025: spółki z PKD 56 (gastronomia)
-# trafiają do kolejki odpisów KRS z priorytetem 0, przed biuletynem i resztą.
-# Dostęp do bazy jak w daily.yml (OIDC -> etl-credentials -> etl_worker). Postęp per numer MSiG
-# w etl.backfill_cursor, więc ponowne uruchomienie kontynuuje od miejsca przerwania.
-name: Gastronomia z archiwum MSiG
+# Wspólnicy wszystkich spółek z archiwum MSiG 2010–2025: zapis zdarzeń i dopasowanie nazwisk.
+# Pierwsze przejście (14–17.12.2026) objęło tylko spółki, które wtedy były w bazie (ok. 20 tys.).
+# Nazwa pliku zostaje, bo etl-credentials wydaje hasło tylko znanym plikom workflow.
+# Postęp per numer MSiG w etl.backfill_cursor („msig-sh:<id>”), więc kolejny przebieg idzie dalej.
+name: Wspólnicy z archiwum MSiG
 
-# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); 4 przebiegi dziennie (repo publiczne: minuty Actions bez limitu)
+# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); co 2 godziny (repo publiczne: minuty Actions bez limitu)
 # Po przejrzeniu całego archiwum każdy przebieg kończy się po ~1 min.
 on:
   schedule:
-    - cron: '0 1,7,13,19 * * *'
+    - cron: '20 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -64,5 +64,7 @@ jobs:
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
-      - name: Przegląd MSiG (PKD 56)
-        run: npm run msig:pkd -- --division 56 --from-year 2025 --to-year 2010
+      - name: Wspólnicy z archiwum MSiG
+        env:
+          DB_SIZE_LIMIT_MB: '5500'
+        run: npm run msig:wspolnicy -- --from-year 2025 --to-year 2010
