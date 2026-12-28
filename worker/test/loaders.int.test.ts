@@ -73,6 +73,25 @@ describe.skipIf(!url)('loadery (Postgres)', () => {
     expect(n).toBe(1); // ta sama osoba jako wspólnik i prezes = jeden rekord
   });
 
+  it('nowy wpis zapisuje, co się zmieniło, a ponowny odczyt tego samego wpisu nie', async () => {
+    const base = mapOdpis(odpis);
+    const no = base.lastEntry!.no!;
+    const of = (o: Partial<typeof base.entity>, entry: number, relationships = base.relationships) => ({
+      ...base, relationships, lastEntry: { ...base.lastEntry!, no: entry },
+      entity: { ...base.entity, krs: '0099990109', nip: '9990000019', regon: '999000019', ...o },
+    });
+    const read = async (id: string) => (await sql`select entry_no, changes from krs_entry where entity_id = ${id} order by entry_no`).map((r) => r.changes);
+    const { entityId } = await loadKrsExtract(sql, of({}, no), { asOf: '2026-12-10' });
+    await loadKrsExtract(sql, of({ shareCapital: 1 }, no), { asOf: '2026-12-11' });
+    expect(await read(entityId)).toEqual([null]);
+    const board = base.relationships.findIndex((r) => r.role === 'board_member');
+    await loadKrsExtract(sql, of({ shareCapital: 70000, name: 'Nowa nazwa' }, no + 1, base.relationships.filter((_, i) => i !== board)), { asOf: '2026-12-12' });
+    await loadKrsExtract(sql, of({ shareCapital: 70000, name: 'Nowa nazwa' }, no + 2, base.relationships.filter((_, i) => i !== board)), { asOf: '2026-12-13' });
+    const [, changed, same] = await read(entityId);
+    expect(changed).toEqual({ name: [base.entity.name, 'Nowa nazwa'], capital: [1, 70000], board: [0, 1] });
+    expect(same).toBeNull(); // np. samo złożenie sprawozdania
+  });
+
   it('data „od” tylko dla zmian zauważonych między pobraniami', async () => {
     const krs = '0099990201';
     const base = structuredClone(odpis);
