@@ -37,20 +37,31 @@ jobs:
           S12 = 'application/soap+xml;charset=UTF-8'
           act = f';action="{NS}/PobierzInformacjeOSpolkachIBeneficjentach"'
           new = U
-          tests = [
-            ('GET wsdl', new + '?wsdl', None, S12),
-            ('NIP', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12),
-            ('NIP, action', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12 + act),
-          ] + [(f'KRS {i}', new, req(f'<ns1:KRS>{k}</ns1:KRS>'), S12) for i, k in enumerate(
-              ['0000028860', '0000006865', '0000010078', '0000033391', '0000056901'])]
-          for name, url, body, ct in tests:
-              U = url
-              code, txt, dt = call(body, ct)
-              tags = collections.Counter(re.findall(r'<(?:\w+:)?([A-Za-z]\w*)[\s>/]', txt))
-              status = re.findall(r'<(?:\w+:)?Status>([A-Za-z]+)<', txt)
-              print('##', name, '|', code, f'{dt:.2f}s', len(txt), status, dict(tags))
-              if 'Fault' in tags:
-                  print('##   fault:', re.sub(r'\s+', ' ', re.sub(r'\d', '#', re.sub(r'<[^>]+>', ' ', txt)))[:200])
-              time.sleep(1)
+          import json
+          _, w, _ = call(None, S12) if False else (0, '', 0)
+          U = new + '?wsdl'
+          w = call(None, S12)[1]
+          docs = [w]
+          for loc in re.findall(r'schemaLocation="([^"]+)"', w):
+              import urllib.parse, html
+              U = urllib.parse.urljoin(new, html.unescape(loc)); x = call(None, S12); print('## import', loc, x[0], len(x[1])); docs.append(x[1])
+          for d in docs:
+              for l in d.splitlines():
+                  if l.strip(): print('#X', l)
+          U = new
+          agg = collections.defaultdict(list); tagsall = collections.Counter(); kinds = collections.Counter()
+          for item in 'sp_zoo:0001286994 sp_zoo:0001286962 sp_zoo:0001286803 sp_zoo:0001285249 sp_zoo:0001284941 sa:0001191121 sa:0001143487 sa:0000892662 sa:0000658241 psa:0001281724 psa:0001263603 psa:0001187865 sp_j:0001286544 sp_j:0001213256 sp_j:0001071916 sp_k:0001279691 sp_k:0001183669 sp_k:0001156960 ska:0001038252 ska:0000476675 ska:0000465784 sp_p:0000402190 sp_p:0000346156 cooperative:0001283093 cooperative:0001205867 cooperative:0001213303 foundation:0001287360 foundation:0001273498 foundation:0001267003 association:0001281706 association:0001269447 association:0001238499 foreign_branch:0001249590 foreign_branch:0001014270 other:0001279320 other:0001109285 other:0000973532'.split():
+              f, k = item.split(':')
+              code, txt, dt = call(req(f'<ns1:KRS>{k}</ns1:KRS>'), S12)
+              st = re.findall(r'Status[^>]*>([A-Za-z]+)<', txt)
+              agg[f].append((code, round(dt, 2), len(txt), st[0] if st else '?', len(re.findall(r'<(?:\w+:)?BeneficjentRzeczywisty[ >]', txt)), len(re.findall(r'<(?:\w+:)?SpolkaIBeneficjenci[ >]', txt))))
+              tagsall.update(re.findall(r'<(?:\w+:)?([A-Za-z]\w*)[\s>/]', txt))
+              for t in ('RodzajUprawnienWlascicielskich', 'RodzajInnychUprawnien', 'KodUprzywilejowania', 'JednostkaMiary', 'Rodzaj'):
+                  for v in re.findall(r'<(?:\w+:)?' + t + r'>(.*?)</(?:\w+:)?' + t + '>', txt, re.S):
+                      kinds[t + ': ' + re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', v)).strip()[:90]] += 1 if len(re.sub(r'<[^>]+>', '', v)) < 90 else 0
+              time.sleep(0.5)
+          for f, v in agg.items(): print('##', f, v)
+          print('##', dict(tagsall))
+          print('## Rodzaje:', sum(kinds.values()), 'wartosci,', len(kinds), 'roznych')
           PY
           python3 p.py
