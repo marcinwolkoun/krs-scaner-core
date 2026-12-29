@@ -37,31 +37,35 @@ jobs:
           S12 = 'application/soap+xml;charset=UTF-8'
           act = f';action="{NS}/PobierzInformacjeOSpolkachIBeneficjentach"'
           new = U
-          import json
-          _, w, _ = call(None, S12) if False else (0, '', 0)
-          U = new + '?wsdl'
-          w = call(None, S12)[1]
-          docs = [w]
-          for loc in re.findall(r'schemaLocation="([^"]+)"', w):
-              import urllib.parse, html
-              U = urllib.parse.urljoin(new, html.unescape(loc)); x = call(None, S12); print('## import', loc, x[0], len(x[1])); docs.append(x[1])
-          for d in docs:
-              for l in d.splitlines():
-                  if l.strip(): print('#X', l)
+          import urllib.parse, html, threading, xml.etree.ElementTree as ET
+          from concurrent.futures import ThreadPoolExecutor
+          seen = set(); queue = [new + '?wsdl']
+          while queue:
+              U = queue.pop(0)
+              if U in seen or len(seen) > 12: continue
+              seen.add(U); x = call(None, S12)[1]
+              print('## plik', U.split('/')[-1], len(x))
+              for l in x.splitlines():
+                  if l.strip() and len(seen) > 1: print('#X', l)
+              queue += [urllib.parse.urljoin(U, html.unescape(l)) for l in re.findall(r'schemaLocation="([^"]+)"', x)]
           U = new
-          agg = collections.defaultdict(list); tagsall = collections.Counter(); kinds = collections.Counter()
-          for item in 'sp_zoo:0001286994 sp_zoo:0001286962 sp_zoo:0001286803 sp_zoo:0001285249 sp_zoo:0001284941 sa:0001191121 sa:0001143487 sa:0000892662 sa:0000658241 psa:0001281724 psa:0001263603 psa:0001187865 sp_j:0001286544 sp_j:0001213256 sp_j:0001071916 sp_k:0001279691 sp_k:0001183669 sp_k:0001156960 ska:0001038252 ska:0000476675 ska:0000465784 sp_p:0000402190 sp_p:0000346156 cooperative:0001283093 cooperative:0001205867 cooperative:0001213303 foundation:0001287360 foundation:0001273498 foundation:0001267003 association:0001281706 association:0001269447 association:0001238499 foreign_branch:0001249590 foreign_branch:0001014270 other:0001279320 other:0001109285 other:0000973532'.split():
-              f, k = item.split(':')
-              code, txt, dt = call(req(f'<ns1:KRS>{k}</ns1:KRS>'), S12)
-              st = re.findall(r'Status[^>]*>([A-Za-z]+)<', txt)
-              agg[f].append((code, round(dt, 2), len(txt), st[0] if st else '?', len(re.findall(r'<(?:\w+:)?BeneficjentRzeczywisty[ >]', txt)), len(re.findall(r'<(?:\w+:)?SpolkaIBeneficjenci[ >]', txt))))
-              tagsall.update(re.findall(r'<(?:\w+:)?([A-Za-z]\w*)[\s>/]', txt))
-              for t in ('RodzajUprawnienWlascicielskich', 'RodzajInnychUprawnien', 'KodUprzywilejowania', 'JednostkaMiary', 'Rodzaj'):
-                  for v in re.findall(r'<(?:\w+:)?' + t + r'>(.*?)</(?:\w+:)?' + t + '>', txt, re.S):
-                      kinds[t + ': ' + re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', v)).strip()[:90]] += 1 if len(re.sub(r'<[^>]+>', '', v)) < 90 else 0
-              time.sleep(0.5)
-          for f, v in agg.items(): print('##', f, v)
-          print('##', dict(tagsall))
-          print('## Rodzaje:', sum(kinds.values()), 'wartosci,', len(kinds), 'roznych')
+          paths = collections.Counter(); codes = collections.Counter()
+          def walk(e, p):
+              n = e.tag.split('}')[-1]; q = p + '/' + n
+              paths[q] += 1
+              if n == 'Kod' and ('Rodzaj' in p or 'Jednostka' in p or 'Funkcja' in p): codes[p.split('/')[-1] + '=' + (e.text or '')[:8]] += 1
+              if n == 'JednostkaMiary' and not len(e): codes['JM=' + (e.text or '')[:12]] += 1
+              for c in e: walk(c, q)
+          krss = [i.split(':')[1] for i in 'sp_zoo:0001286994 sp_zoo:0001286962 sp_zoo:0001286803 sp_zoo:0001285249 sp_zoo:0001284941 sa:0001191121 sa:0001143487 sa:0000892662 sa:0000658241 psa:0001281724 psa:0001263603 psa:0001187865 sp_j:0001286544 sp_j:0001213256 sp_j:0001071916 sp_k:0001279691 sp_k:0001183669 sp_k:0001156960 ska:0001038252 ska:0000476675 ska:0000465784 sp_p:0000402190 sp_p:0000346156 cooperative:0001283093 cooperative:0001205867 cooperative:0001213303 foundation:0001287360 foundation:0001273498 foundation:0001267003 association:0001281706 association:0001269447 association:0001238499 foreign_branch:0001249590 foreign_branch:0001014270 other:0001279320 other:0001109285 other:0000973532'.split()]
+          def one(k):
+              return call(req(f'<ns1:KRS>{k}</ns1:KRS>'), S12)
+          for par in (1, 2, 4):
+              t = time.time()
+              with ThreadPoolExecutor(par) as ex: res = list(ex.map(one, krss[:12 * par]))
+              print('## rownolegle', par, 'kody', collections.Counter(r[0] for r in res), f'{len(res) / (time.time() - t):.1f}/s', 'sr', round(sum(r[2] for r in res) / len(res), 2))
+          for r in res:
+              if r[0] == 200: walk(ET.fromstring(r[1]).find('.//{*}ListaInformacjiOSpolkachIBeneficjentach') , '') if ET.fromstring(r[1]).find('.//{*}ListaInformacjiOSpolkachIBeneficjentach') is not None else None
+          for p, n in sorted(paths.items()): print('##', p, n)
+          print('##', dict(codes))
           PY
           python3 p.py
