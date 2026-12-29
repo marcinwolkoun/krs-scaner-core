@@ -18,9 +18,10 @@ import { modeFromEnv, QuotaExceededError, withPolicies } from '../connectors/cor
 import { connect } from '../loaders/db.js';
 import { loadVatStatus } from '../loaders/vat-loader.js';
 import { saveRawDocument } from '../loaders/raw-document.js';
-import { discoverFromBulletin, discoverFromHolders, discoverRange, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
+import { discoverFromBulletin, discoverFromHolders, discoverNewest, isoDays, processQueue, rangeTopUp } from '../pipeline/krs-sync.js';
 import { syncHistory } from '../pipeline/krs-history.js';
 import { revealFromMsig } from '../persons/msig-loader.js';
+import { nameShareholders } from '../persons/shareholder-names.js';
 import { publishSitemaps } from '../seo/publish.js';
 import { SupabaseStorageWriter } from '../seo/storage.js';
 
@@ -66,7 +67,7 @@ await step('krs.discover', async () => ({
   // pełna baza: kolejne numery KRS (KRS_RANGE_TARGET albo KRS_BACKFILL_PER_DAY, domyślnie 1000; 0 wyłącza)
   range: await (async () => {
     const n = sizeOk ? await rangeCount() : 0;
-    return n > 0 ? discoverRange(sql, n) : null;
+    return n > 0 ? discoverNewest(sql, n) : null;
   })(),
   dbMb: mb,
 }));
@@ -86,9 +87,15 @@ if (sizeOk && process.env.KRS_TOTAL_MINUTES) await step('krs.history', () => syn
 }));
 };
 // Ujawnianie osób jest wolne przez pooler (kilka zapytań na osobę), więc partiami; reszta w kolejnych przebiegach.
-const revealStep = () => step('msig.reveal', () => revealFromMsig(sql, {
+// Wspólnicy (jedyne nazwiska widoczne na stronie) idą najpierw i partiami, reszta ról pojedynczo.
+const revealStep = async () => {
+if (hardOk) await step('msig.names', () => nameShareholders(sql, { maxMinutes: Number(process.env.MSIG_NAMES_MAX_MINUTES ?? 40) }));
+await step('msig.reveal', () => revealFromMsig(sql, {
+  skipShareholders: true,
   limit: Number(process.env.MSIG_REVEAL_LIMIT ?? 300), maxMinutes: Number(process.env.MSIG_REVEAL_MAX_MINUTES ?? 60),
+  concurrency: Number(process.env.MSIG_REVEAL_CONCURRENCY ?? 1),
 }));
+};
 // Biała Lista VAT: raz na dobę (UTC), paczkami po 30 NIP w jednym zapytaniu (limit MF liczy zapytania).
 const vatStep = async () => { if (hardOk) await step('vat.check', async () => {
   const [done] = await sql<{ n: number }[]>`
@@ -135,6 +142,18 @@ await step('pkd.aggregate', async () => {
   for (const y of [year - 3, year - 2, year - 1]) await sql`select public.compute_pkd_aggregates(${y}::smallint)`;
   return { years: [year - 3, year - 2, year - 1] };
 });
+// Kontrola wrażliwych danych w całej bazie, raz na dobę; trafienie kończy przebieg błędem (mail z GitHuba), dane strony i tak się odświeżają.
+await step('privacy.scan', async () => {
+  const [done] = await sql<{ n: number }[]>`select count(*)::int as n from etl.run where job = 'privacy.scan' and status = 'ok' and started_at > now() - interval '20 hours' and stats ? 'places'`;
+  if (done!.n > 0) return { skipped: 'już dziś sprawdzono' };
+  const places = await sql.begin(async (tx) => {
+    await tx`select set_config('statement_timeout', '15min', true)`;
+    return tx<{ place: string; hits: number }[]>`select place, hits::int from etl.privacy_scan()`;
+  });
+  if (places.length) process.exitCode = 1;
+  for (const p of places) console.error(`::error::Możliwe numery PESEL w bazie: ${p.place}, wierszy ${p.hits}`);
+  return { places: places.map((p) => `${p.place}: ${p.hits}`) };
+});
 await step('seo.sitemaps', async () => {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return { skipped: 'brak SUPABASE_URL/klucza' };
   const baseUrl = process.env.SITE_URL ?? 'https://krsscaner.pl';
@@ -143,4 +162,4 @@ await step('seo.sitemaps', async () => {
   return { files: files.length };
 });
 await sql.end();
-process.exit(0);
+process.exit(process.exitCode ?? 0);

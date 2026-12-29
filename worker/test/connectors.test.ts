@@ -44,6 +44,41 @@ describe('mapper odpisu KRS', () => {
 });
 
 describe('mapper odpisu KRS – prawdziwe odpowiedzi API (nagrane 10.12.2026)', () => {
+  const partnership = (forma: string, dzial1: object) => mapOdpis({ odpis: { naglowekA: { rejestr: 'RejP', numerKRS: '0099990009' }, dane: { dzial1: { danePodmiotu: { nazwa: 'GAMA  TEST\nSPÓŁKA', formaPrawna: forma }, ...dzial1 } } } });
+  const os = (n: string) => ({ nazwisko: { nazwiskoICzlon: `${n}******` }, imiona: { imie: 'J***' }, identyfikator: { pesel: '8**********' } });
+
+  it('oddział zagranicznego przedsiębiorcy: nazwa, polski adres i osoby reprezentujące', () => {
+    const x = mapOdpis({ odpis: { naglowekA: { rejestr: 'RejP', numerKRS: '0099990008' }, dane: {
+      dzial1: {
+        danePodmiotuZagranicznego: { nazwa: 'OMEGA TEST ODDZIAŁ W POLSCE', formaPrawna: 'ODDZIAŁ ZAGRANICZNEGO PRZEDSIĘBIORCY', identyfikatory: {} },
+        siedzibaIAdresPodmiotuZagranicznego: { siedziba: { kraj: 'POLSKA', wojewodztwo: 'MAZOWIECKIE', miejscowosc: 'WARSZAWA' }, adres: { ulica: 'UL. TESTOWA', nrDomu: '1', miejscowosc: 'WARSZAWA', kodPocztowy: '00-001', kraj: 'POLSKA' }, siedzibaIAdresZakladuGlownego: { kraj: 'FRANCJA', miejscowosc: 'PARYŻ' } },
+      },
+      dzial2: { osobyReprezentujacePZ: [os('A'), { ...os('B'), funkcjaWOddziale: 'DYREKTOR ODDZIAŁU' }] },
+    } } });
+    expect(x.entity).toMatchObject({ name: 'OMEGA TEST ODDZIAŁ W POLSCE', legalForm: 'foreign_branch', shareCapital: null, address: { city: 'WARSZAWA', voivodeship: 'mazowieckie', postalCode: '00-001' } });
+    expect(x.relationships.map((r) => [r.role, r.functionTitle])).toEqual([['board_member', 'REPREZENTANT W ODDZIALE'], ['board_member', 'DYREKTOR ODDZIAŁU']]);
+  });
+
+  it('spółka komandytowa: komplementariusz, komandytariusz i suma komandytowa', () => {
+    const x = partnership('SPÓŁKA KOMANDYTOWA', { wspolnicyPartnerzy: [
+      { nazwa: 'GAMA TEST SP. Z O.O.', krs: { krs: '0099990002' }, czyJestKomandytariuszem: false },
+      { ...os('A'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '333333,34 PLN' },
+      { ...os('B'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '1.000 ZŁ, WSPÓLNIE Z KIMŚ' },
+      { ...os('C'), czyJestKomandytariuszem: true, wysokoscSumyKomandytowej: '1.000.000 ZŁ. (JEDEN MILION ZŁOTYCH)' },
+    ] });
+    expect(x.entity.name).toBe('GAMA TEST SPÓŁKA');
+    expect(x.relationships.map((r) => [r.role, r.functionTitle])).toEqual([['general_partner', null], ['limited_partner', 'SUMA KOMANDYTOWA 333 333,34 PLN'], ['limited_partner', null], ['limited_partner', 'SUMA KOMANDYTOWA 1 000 000,00 PLN']]);
+  });
+
+  it('spółka jawna i komandytowo-akcyjna: wspólnicy z tej samej listy', () => {
+    expect(partnership('SPÓŁKA JAWNA', { wspolnicyPartnerzy: [os('A'), os('B')] }).relationships.map((r) => r.role)).toEqual(['shareholder', 'shareholder']);
+    expect(partnership('SPÓŁKA KOMANDYTOWO-AKCYJNA', { wspolnicyPartnerzy: [os('A')] }).relationships.map((r) => r.role)).toEqual(['general_partner']);
+  });
+
+  it('prosta spółka akcyjna: kapitał akcyjny', () => {
+    expect(partnership('PROSTA SPÓŁKA AKCYJNA', { kapitalPSA: { wysokoscKapitaluAkcyjnego: { wartosc: '1000,00', waluta: 'PLN' } } }).entity.shareCapital).toBe(1000);
+  });
+
   const real = (krs: string) => mapOdpis(JSON.parse(fx(`real/krs-${krs}-aktualny.json`)));
 
   it('spółka akcyjna z jedynym akcjonariuszem (Skarb Państwa) i RN', () => {
@@ -120,6 +155,25 @@ describe('identyfikatory i formaty', () => {
     expect(parsePlAmount('1.234.567,89')).toBe(1234567.89);
     expect(parsePlAmount('5 000,00 zł')).toBe(5000);
     expect(parseSharesText('1 000 AKCJI O ŁĄCZNEJ WARTOŚCI 100.000,00 ZŁ')).toEqual({ count: 1000, value: 100000 });
+    const cases: [string, number, number, number][] = [ // opis, kapitał, liczba, wartość
+      ['50 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 2.500 PLN', 5000, 50, 2500],
+      ['100 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 5,000.00 ZŁ (SŁOWNIE: PIĘĆ TYSIĘCY ZŁOTYCH)', 5000, 100, 5000],
+      ['80 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 4,000 ZŁ', 5000, 80, 4000],
+      ['244 000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 12 200.000 ZŁ', 12200000, 244000, 12200000],
+      ['180 UDZIAŁÓW O WARTOŚCI 50 ZŁ KAŻDY O ŁĄCZNEJ WRTOŚCI NOMINALNEJ 9000,00 ZŁ', 10000, 180, 9000],
+      ['50 UDZIAŁÓW O WARTOŚCI 50 ZŁ (PIĘĆDZIESIĄT ZŁOTYCH KAŻDY), O ŁĄCZNEJ WARTOŚCI 2 500,00 ZŁ', 5000, 50, 2500],
+      ['10 UDZIAŁÓW PO 1340 ZŁ KAŻDY, ŁĄCZNIE 13.400 ZŁ', 134000, 10, 13400],
+      ['10 UDZIAŁÓW PO 500 ZŁ', 10000, 10, 5000],
+      ['11 (JEDENAŚCIE) UDZIAŁÓW O ŁĄCZNEJ WYSOKOŚCI 1100,00 (JEDEN TYSIĄC STO) ZŁOTYCH', 10000, 11, 1100],
+      ['120 UDZIAŁÓW, ŁĄCZNA WYSOKOŚĆ: 120.000 /STO DWADZIEŚCIA TYSIĘCY/ ZŁ', 300000, 120, 120000],
+      ['200 UDZIAŁÓW O ŁĄCZNEJ WYSOKOŚCI 10.000', 50000, 200, 10000],
+      ['20 UDZIAŁÓW; 20000 PLN', 100000, 20, 20000],
+      ['40 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 50 ZŁ', 5000, 40, 2000], // wpisana wartość jednego udziału
+      ['1000 UDZIAŁÓW O ŁĄCZNEJ WARTOŚCI 5000 ZŁ', 5000, 1000, 5000], // stary nominał poniżej 50 zł
+    ];
+    for (const [text, capital, count, value] of cases) expect(parseSharesText(text, capital), text).toEqual({ count, value });
+    expect(parseSharesText('1.987 UDZIAŁÓW O WARTOŚCI NOMINALNEJ 68,250303766707169 ZŁOTYCH KAŻDY UDZIAŁ O ŁĄCZNEJ WARTOŚCI NOMINALNEJ 135.613,353584447144803 ZŁOTYCH')).toEqual({ count: 1987, value: 135613.35 });
+    expect(parseSharesText('BRAK DANYCH')).toEqual({ count: null, value: null });
   });
 });
 

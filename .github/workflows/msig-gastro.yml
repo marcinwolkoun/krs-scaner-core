@@ -1,14 +1,14 @@
-# Wznawialne przejście po archiwum MSiG 2010–2025: spółki z PKD 56 (gastronomia)
-# trafiają do kolejki odpisów KRS z priorytetem 0, przed biuletynem i resztą.
-# Dostęp do bazy jak w daily.yml (OIDC -> etl-credentials -> etl_worker). Postęp per numer MSiG
-# w etl.backfill_cursor, więc ponowne uruchomienie kontynuuje od miejsca przerwania.
-name: Gastronomia z archiwum MSiG
+# Wspólnicy wszystkich spółek z archiwum MSiG 2002–2025 (w 2001 r. wpisy drukowano innym układem): zapis zdarzeń i dopasowanie nazwisk.
+# Pierwsze przejście (14–17.12.2026) objęło tylko spółki, które wtedy były w bazie (ok. 20 tys.).
+# Nazwa pliku zostaje, bo etl-credentials wydaje hasło tylko znanym plikom workflow.
+# Postęp per numer MSiG w etl.backfill_cursor („msig-sh2:<id>”), więc kolejny przebieg idzie dalej.
+name: Wspólnicy z archiwum MSiG
 
-# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); 4 przebiegi dziennie (repo publiczne: minuty Actions bez limitu)
+# Przebieg trwa do 100 min (hasło z etl-credentials jest ważne 2 h); co 2 godziny (repo publiczne: minuty Actions bez limitu)
 # Po przejrzeniu całego archiwum każdy przebieg kończy się po ~1 min.
 on:
   schedule:
-    - cron: '0 1,7,13,19 * * *'
+    - cron: '20 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,8 +24,11 @@ permissions:
 
 jobs:
   scan:
-    runs-on: ubuntu-latest
+    # Stała wersja systemu: poppler 26 z nowszego obrazu gubi więcej odstępów w tekście MSiG niż 24.02.
+    runs-on: ubuntu-24.04
     timeout-minutes: 110
+    outputs:
+      dalej: ${{ steps.skan.outputs.dalej }}
     defaults:
       run:
         working-directory: worker
@@ -64,5 +67,28 @@ jobs:
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
-      - name: Przegląd MSiG (PKD 56)
-        run: npm run msig:pkd -- --division 56 --from-year 2025 --to-year 2010
+      - name: Wspólnicy z archiwum MSiG
+        env:
+          DB_SIZE_LIMIT_MB: '5500'
+        id: skan
+        run: |
+          set -o pipefail
+          npm run msig:wspolnicy -- --from-year 2025 --to-year 2002 | tee /tmp/skan.log
+          # zostały numery do przeczytania i ten przebieg coś przeczytał: zlecamy następny
+          if grep -qE 'issues: [1-9]' /tmp/skan.log && grep -qE 'left: [1-9]' /tmp/skan.log && ! grep -q 'Baza osiągnęła' /tmp/skan.log; then
+            echo "dalej=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  nastepny:
+    needs: scan
+    if: needs.scan.outputs.dalej == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # Harmonogram GitHuba potrafi pominąć wiele godzin, więc przebiegi zlecają się same (jak daily.yml).
+      - name: Zlecenie następnego przebiegu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run msig-gastro.yml --repo "$GITHUB_REPOSITORY" --ref main

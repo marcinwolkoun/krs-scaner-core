@@ -3,6 +3,8 @@
 # -> rola etl_run_<przebieg> (członek etl_worker) z hasłem ważnym 2 godziny. Jeśli ustawiono sekret DATABASE_URL, ma pierwszeństwo.
 # Wyniki kroków zapisują się w etl.run. Od 26.12.2026 (plan Pro) zasilamy bazę całym rejestrem: przebieg co 2 h,
 # kolejka KRS do 92 min (repo publiczne: minuty Actions bez limitu). Hasło roli jest ważne 2 h, więc przebieg musi być krótszy.
+# Harmonogram GitHuba gubi uruchomienia (26/27.12: 3 zamiast 6 w nocy), więc pełny (min. 90 min) przebieg sam zleca następny
+# (zadanie „nastepny”); cron tylko wznawia łańcuch po błędzie. Gdy kolejka i historia się skończą, przebieg jest krótki i łańcuch się kończy.
 # Po zebraniu całości wystarczy wrócić do 3 przebiegów dziennie po 40 min.
 name: Codzienny cykl ETL
 
@@ -29,7 +31,10 @@ permissions:
 jobs:
   daily:
     runs-on: ubuntu-latest
-    timeout-minutes: 115 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem agregaty i odświeżenie strony
+    outputs:
+      full: ${{ steps.run.outputs.full }}
+      wait: ${{ steps.run.outputs.wait }}
+    timeout-minutes: 150 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem odświeżenie strony: 3–5 min przy 240 tys. podmiotów, po pełnym KRS do ok. 15 min
     defaults:
       run:
         working-directory: worker
@@ -44,14 +49,16 @@ jobs:
       KRS_CONCURRENCY: '9'
       KRS_RPS: '4'
       KRS_MAX_IN_FLIGHT: '6'
-      KRS_QUEUE_MAX_MINUTES: '92'
-      KRS_TOTAL_MINUTES: '99' # kolejka + historia z odpisów pełnych
-      MSIG_REVEAL_LIMIT: '2000'
-      MSIG_REVEAL_MAX_MINUTES: '95'
+      KRS_QUEUE_MAX_MINUTES: '99'
+      KRS_TOTAL_MINUTES: '99' # kolejka + historia z odpisów pełnych (historia rusza dopiero, gdy kolejka skończy się wcześniej)
+      MSIG_REVEAL_LIMIT: '5000'
+      MSIG_REVEAL_CONCURRENCY: '3'
+      MSIG_NAMES_MAX_MINUTES: '40'
+      MSIG_REVEAL_MAX_MINUTES: '50'
       KRS_RANGE_TARGET: '40000'
-      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 4–5 GB.
-      DB_SIZE_LIMIT_MB: '5000'
-      DB_HARD_LIMIT_MB: '5500'
+      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 5,3 GB (pomiar 27.12: 7,5 KB na podmiot); powyżej 90% dysk rośnie za dopłatą.
+      DB_SIZE_LIMIT_MB: '5800'
+      DB_HARD_LIMIT_MB: '6200'
     steps:
       - name: Dostęp do bazy
         id: guard
@@ -84,14 +91,40 @@ jobs:
       - run: npm ci
         if: steps.guard.outputs.run == 'true'
       - name: Codzienny przebieg
+        id: run
         if: steps.guard.outputs.run == 'true'
         run: |
           # Biała lista VAT ma dzienny limit zapytań: daily.ts sprawdza ją raz na dobę (UTC), w pierwszym przebiegu danego dnia.
           # (Wcześniej: tylko przed 6:00 UTC, ale opóźnione harmonogramy GitHuba nigdy nie trafiały w to okno.)
-          npm run daily -- --skip seo
+          START=$SECONDS
+          CODE=0; npm run daily -- --skip seo || CODE=$?
+          # pełny przebieg = praca nie skończyła się przed czasem, więc jest co ładować dalej (także gdy zawiódł jeden z kroków)
+          if [ $((SECONDS - START)) -ge 5400 ]; then echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            # Krótki przebieg przy pełnej kolejce = API KRS miało przerwę (28.12 wieczorem łańcuch przez to stanął).
+            LEFT=$(psql "$DATABASE_URL" -Atc 'select count(*) from (select 1 from etl.krs_queue where done_at is null limit 1001) q' || echo 0)
+            if [ "$LEFT" -gt 1000 ]; then echo "full=true" >> "$GITHUB_OUTPUT"; echo "wait=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+          exit $CODE
       - name: Odświeżenie migawki dla strony
         # Strona czyta wszystkie dane jednym zapytaniem public.web_snapshot() z gotowego JSON-a;
         # przebudowujemy go po każdym przebiegu (także nieudanym, bo część danych mogła już wejść).
         if: always() && steps.guard.outputs.run == 'true'
         # Przy pełnym KRS liczenie statystyk trwa dłużej niż domyślny limit zapytania (2 min).
-        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '20min'" -c 'select public.refresh_web_snapshot()'
+        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '40min'" -c 'select public.refresh_web_snapshot()'
+
+  nastepny:
+    needs: daily
+    if: always() && needs.daily.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+    steps:
+      - name: Zlecenie następnego przebiegu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT: ${{ needs.daily.outputs.wait }}
+        run: |
+          if [ "$WAIT" = true ]; then sleep 1500; fi
+          gh workflow run daily.yml --repo "$GITHUB_REPOSITORY" --ref main

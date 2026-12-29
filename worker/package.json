@@ -22,7 +22,13 @@
     "daily": "tsx src/cli/daily.ts",
     "push:supabase": "tsx src/cli/push-supabase.ts",
     "pkd:import": "tsx src/cli/pkd-import.ts",
-    "msig:pkd": "tsx src/cli/msig-pkd.ts"
+    "msig:wspolnicy": "tsx src/cli/msig-shareholders.ts",
+    "msig:pkd": "tsx src/cli/msig-pkd.ts",
+    "knf": "tsx src/cli/knf.ts",
+    "sankcje": "tsx src/cli/sankcje.ts",
+    "grants": "tsx src/cli/grants.ts",
+    "bzp": "tsx src/cli/bzp.ts",
+    "privacy:files": "tsx src/cli/privacy-files.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

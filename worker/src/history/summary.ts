@@ -4,17 +4,26 @@
  * (nrWpisuWprow) i ewentualnie wykreślił (nrWpisuWykr). Osób fizycznych nie przenosimy: bierzemy tylko
  * wspólników z nazwą i numerem KRS.
  */
+import { currentProceeding } from '../connectors/krs/status.js';
+
 type Obj = Record<string, unknown>;
 export type Span = [value: string, from: string | null, to: string | null];
 export interface HistorySummary {
   krs: string; entry_no: number; as_of: string | null; entries: number;
   fs_period: string | null; fs_entry: string | null;
+  /** stan z działu 6; o wykreśleniu decyduje odpis aktualny */
+  status: 'active' | 'in_bankruptcy' | 'in_liquidation' | 'in_restructuring' | 'suspended';
+  status_since: string | null;
   data: { names?: Span[]; addresses?: Span[]; capital?: Span[] };
   /** nazwy, których spółka już nie używa */
   names: Span[];
   /** byli wspólnicy: [KRS, nazwa, udziały, od, do] */
   holders: [krs: string, name: string, shares: string | null, from: string | null, to: string | null][];
 }
+
+/** Przy współwłasności sąd dopisuje, z kim: nazwisk współwłaścicieli nie przenosimy, zostaje liczba i wartość udziałów. */
+export const sharesOnly = (t: string): string =>
+  t.replace(/[\s,;(–-]*(?:(?:we|na|w|jako)\s+)*(?:współ|wspóln|małż|ustawow|majątk|spadk|łącznie z|razem z).*$/iu, '').slice(0, 200);
 
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const list = (x: unknown): Obj[] => (Array.isArray(x) ? x.filter(isObj) : []);
@@ -59,9 +68,9 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
 
   const d1 = isObj(odpis.dane.dzial1) ? odpis.dane.dzial1 : {};
   const sub = (o: Obj, k: string): Obj => (isObj(o[k]) ? o[k] : {});
-  const names = spans(sub(d1, 'danePodmiotu').nazwa, (v) => text(v.nazwa));
-  const addresses = spans(sub(d1, 'siedzibaIAdres').adres, address);
-  const capital = spans(sub(d1, 'kapital').wysokoscKapitaluZakladowego, amount);
+  const names = spans({ ...sub(d1, 'danePodmiotuZagranicznego'), ...sub(d1, 'danePodmiotu') }.nazwa, (v) => text(v.nazwa));
+  const addresses = spans({ ...sub(d1, 'siedzibaIAdresPodmiotuZagranicznego'), ...sub(d1, 'siedzibaIAdres') }.adres, address);
+  const capital = spans(sub(d1, 'kapital').wysokoscKapitaluZakladowego ?? sub(d1, 'kapitalPSA').wysokoscKapitaluAkcyjnego, amount);
 
   const holders: HistorySummary['holders'] = [];
   const active = new Set<string>();
@@ -75,7 +84,7 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
       const id = krsNo.padStart(10, '0');
       if (nameV.some((v) => v.nrWpisuWykr == null)) { active.add(id); continue; }
       const from = Math.min(...nameV.map((v) => Number(v.nrWpisuWprow))), to = Math.max(...nameV.map((v) => Number(v.nrWpisuWykr)));
-      holders.push([id, name, text(list(m.posiadaneUdzialy).at(-1)?.posiadaneUdzialy).slice(0, 200) || null, dateOf(from), dateOf(to)]);
+      holders.push([id, name, sharesOnly(text(list(m.posiadaneUdzialy).at(-1)?.posiadaneUdzialy)) || null, dateOf(from), dateOf(to)]);
     }
   }
 
@@ -85,12 +94,14 @@ export function summarizeHistory(raw: unknown): HistorySummary | null {
     .filter((f): f is { end: string; entry: string | null } => !!f.end && f.end < '2100')
     .sort((a, b) => b.end.localeCompare(a.end));
 
+  const proceeding = currentProceeding(odpis.dane.dzial6);
   const several = (s: Span[]) => (s.length > 1 ? s : undefined);
   const data = Object.fromEntries(Object.entries({ names: several(names), addresses: several(addresses), capital: several(capital) }).filter(([, v]) => v)) as HistorySummary['data'];
   const current = names.at(-1)?.[0];
   return {
     krs, entry_no: Math.max(...dates.keys()), as_of: isoDate(head.stanZDnia), entries: dates.size,
     fs_period: filings[0]?.end ?? null, fs_entry: filings[0]?.entry ?? null, data,
+    status: proceeding?.status ?? 'active', status_since: proceeding?.since ?? null,
     names: names.filter((s) => s[2] && s[0] !== current),
     // wspólnik, który wrócił albo zmienił tylko liczbę udziałów, nadal jest wspólnikiem
     holders: holders.filter((h) => !active.has(h[0]) && h[4]),

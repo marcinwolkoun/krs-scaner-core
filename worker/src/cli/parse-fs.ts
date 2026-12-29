@@ -14,11 +14,11 @@ import { normalizeKrs } from '../lib/identifiers.js';
 const [file, flag, krsArg] = process.argv.slice(2);
 if (!file) { console.error('Użycie: fs:parse <plik.xml> [--load <KRS>]'); process.exit(1); }
 const p = parseFinancialStatement(await readFile(file, 'utf8'));
-const cur = summarize(p.lines);
+const cur = summarize(p.lines, 'current', p.layout);
 console.log(JSON.stringify({
   schemat: `${p.schemaCode} ${p.schemaVersion ?? ''}`.trim(), okres: `${p.periodStart}..${p.periodEnd}`, krs: p.krs, nip: p.nip,
   wariantRZiS: p.plVariant, pozycji: p.lines.length, ostrzezenia: p.warnings,
-  podsumowanie: cur, wskazniki: computeRatios(cur, summarize(p.lines, 'prior')),
+  podsumowanie: cur, wskazniki: computeRatios(cur, summarize(p.lines, 'prior', p.layout)),
 }, null, 2));
 
 if (flag === '--load') {

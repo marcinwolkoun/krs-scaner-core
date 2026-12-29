@@ -9,6 +9,7 @@ import { httpGet, HttpError } from '../connectors/core/http.js';
 import { KRS_BASE_URL } from '../connectors/krs/connector.js';
 import { CircuitOpenError, type withPolicies } from '../connectors/core/with-policies.js';
 import type { KrsQuery } from '../connectors/krs/connector.js';
+import { struckOffDate } from '../connectors/krs/struck.js';
 import type { KrsExtract } from '../connectors/core/canonical.js';
 import type { ConnectorMode } from '../connectors/core/types.js';
 import { loadKrsExtractSafely } from '../loaders/krs-loader.js';
@@ -60,6 +61,28 @@ export async function discoverRange(sql: Sql, count: number, maxKrs = 1_400_000)
   return { from, to, added: ins!.n };
 }
 
+/**
+ * Zakres od najnowszych numerów w dół, aż do miejsca, do którego doszedł kursor rosnący (`discoverRange`).
+ * Nowe spółki są najczęściej szukane, a numery z góry prawie zawsze istnieją. Priorytet 7: przed starymi numerami z zakresu.
+ */
+export async function discoverNewest(sql: Sql, count: number): Promise<{ from: number; to: number; added: number }> {
+  const [r] = await sql<[{ low: number; top: number }]>`
+    select coalesce((select position from etl.backfill_cursor where name = 'krs'), 0)::int as low,
+           coalesce((select position from etl.backfill_cursor where name = 'krs-od-najnowszych'), (select max(krs)::bigint + 1 from etl.krs_queue), 1)::int as top`;
+  const to = r!.top - 1;
+  const from = Math.max(r!.low + 1, to - count + 1);
+  if (from > to) return { from, to, added: 0 };
+  const [ins] = await sql<[{ n: number }]>`
+    with ins as (
+      insert into etl.krs_queue (krs, priority, reason)
+      select lpad(g::text, 10, '0'), 7, 'zakres' from generate_series(${from}::bigint, ${to}::bigint) g
+      on conflict (krs) do nothing returning 1)
+    select count(*)::int as n from ins`;
+  await sql`insert into etl.backfill_cursor (name, position) values ('krs-od-najnowszych', ${from})
+            on conflict (name) do update set position = excluded.position, updated_at = now()`;
+  return { from, to, added: ins!.n };
+}
+
 export async function discoverFromBulletin(sql: Sql, dates: string[], log = console.log) {
   let total = 0;
   for (const d of dates) {
@@ -77,7 +100,7 @@ export async function discoverFromMsig(sql: Sql) {
 
 /** Ile nowych numerów z zakresu dołożyć, żeby w kolejce czekało ich `target` (nie rośnie bez końca, gdy przebiegi nie nadążają). */
 export async function rangeTopUp(sql: Sql, target: number): Promise<number> {
-  const [r] = await sql<[{ n: number }]>`select count(*)::int as n from etl.krs_queue where done_at is null and priority = 9`;
+  const [r] = await sql<[{ n: number }]>`select count(*)::int as n from etl.krs_queue where done_at is null and priority = 7`;
   return Math.max(0, target - r!.n);
 }
 
@@ -97,21 +120,36 @@ async function releaseUnprocessed(sql: Sql, items: { krs: string }[]) {
             where krs in ${sql(items.map((i) => i.krs))}`;
 }
 
-export interface ProcessStats { ok: number; notFound: number; failed: number; relationships: number }
+/**
+ * Spółka z bazy bez aktualnego odpisu: sprawdza w odpisie pełnym, czy została wykreślona, i zapisuje to w statusie.
+ * Bez tego wykreślone spółki zostawałyby na stronie jako czynne. Numerów spoza bazy nie dodajemy.
+ */
+export async function markStruckOff(sql: Sql, api: Pick<KrsApi, 'fetchRaw'>, krs: string, mode: ConnectorMode): Promise<boolean> {
+  const [known] = await sql`select 1 from public.entity where krs = ${krs} and status <> 'deregistered'`;
+  if (!known) return false;
+  const raws = await api.fetchRaw({ krs, kind: 'pelny' }, { mode, runId: 0 });
+  const date = struckOffDate(JSON.parse(Buffer.from(raws[0]!.body).toString('utf8')));
+  if (!date) return false;
+  await sql`update public.entity set status = 'deregistered', deregistered_at = ${date}, status_since = ${date} where krs = ${krs}`;
+  return true;
+}
+
+export interface ProcessStats { ok: number; struckOff: number; notFound: number; failed: number; relationships: number }
 
 export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number; mode: ConnectorMode; concurrency?: number; maxMinutes?: number; log?: (m: string) => void;
   /** Tylko spółki, które już są w bazie (aktualizacja po wpisach z biuletynu), bez dodawania nowych – gdy baza jest blisko limitu planu. */
   onlyExisting?: boolean }): Promise<ProcessStats> {
   // Limit czasu: po nim nie bierzemy nowych pozycji, a niezrobione wracają do kolejki (kolejne kroki zdążą się wykonać).
   const deadline = opts.maxMinutes ? Date.now() + opts.maxMinutes * 60_000 : Infinity;
-  const stats: ProcessStats = { ok: 0, notFound: 0, failed: 0, relationships: 0 };
-  const batch = await sql<{ krs: string }[]>`
+  const stats: ProcessStats = { ok: 0, struckOff: 0, notFound: 0, failed: 0, relationships: 0 };
+  const batch = await sql<{ krs: string; priority: number }[]>`
     update etl.krs_queue q set attempts = attempts + 1, last_attempt_at = now(), next_due_at = now() + interval '30 minutes'
     where krs in (select krs from etl.krs_queue where done_at is null and next_due_at <= now()
                     and (${!!opts.onlyExisting} = false or exists (select 1 from public.entity e where e.krs = etl.krs_queue.krs::bpchar))
-                  order by priority, next_due_at limit ${opts.limit} for update skip locked)
-    returning krs`;
-  const work = [...batch];
+                  order by priority, next_due_at, krs desc limit ${opts.limit} for update skip locked)
+    returning krs, priority`;
+  // „returning” nie zachowuje kolejności z podzapytania, a w limicie czasu mieści się tylko część partii
+  const work = [...batch].sort((a, b) => a.priority - b.priority);
   let breakerWaits = 0;
   const worker = async () => {
     for (let item = work.shift(); item; item = work.shift()) {
@@ -132,6 +170,18 @@ export async function processQueue(sql: Sql, api: KrsApi, opts: { limit: number;
           continue;
         }
         const notFound = e instanceof HttpError && e.status === 404;
+        if (notFound) {
+          try {
+            if (await markStruckOff(sql, api, item.krs, opts.mode)) stats.struckOff++;
+          } catch (err) {
+            // odpisu pełnego może nie być; przy innym błędzie ponawiamy później, żeby nie zgubić wykreślenia
+            if (!(err instanceof HttpError && err.status === 404)) {
+              stats.failed++;
+              await sql`update etl.krs_queue set last_error = ${`wykreślenie: ${String((err as Error).message)}`.slice(0, 500)}, next_due_at = now() + interval '2 hours' where krs = ${item.krs}`;
+              continue;
+            }
+          }
+        }
         if (notFound) stats.notFound++; else stats.failed++;
         await sql`update etl.krs_queue set last_error = ${String((e as Error).message).slice(0, 500)},
                     done_at = ${notFound ? sql`now()` : null},

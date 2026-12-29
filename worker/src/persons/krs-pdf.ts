@@ -11,6 +11,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { RelationRole } from '../connectors/core/canonical.js';
+import { proxyKind, safeFunction } from '../connectors/krs/titles.js';
 import { normalizeKrs } from '../lib/identifiers.js';
 import { titleCase } from '../lib/pl.js';
 
@@ -118,14 +119,14 @@ export function parseKrsPdfText(raw: string): KrsPdfExtract {
     const role = roleOf(rec.dzial, rec.rubryka, fnField);
     if (!role) continue;
     const [first, ...rest] = firstV.text.split(/\s+/);
-    const proxyKind = rec.dzial === 2 && rec.rubryka === 3 ? currentOf(rec.fields.get(4))?.text ?? null : null;
+    const proxyText = rec.dzial === 2 && rec.rubryka === 3 ? currentOf(rec.fields.get(4))?.text ?? null : null;
     persons.push({
       firstName: titleCase(first!),
       secondNames: rest.length ? titleCase(rest.join(' ')) : null,
       lastName: titleCase(lastV.text.replace(/\s+/g, '-')),
       pesel: peselRaw.match(/^(\d{11})\b/)?.[1] ?? null,
       role,
-      functionTitle: fnField ?? proxyKind,
+      functionTitle: fnField ? safeFunction(fnField) : proxyKind(proxyText),
       current: full ? lastV.to === null : true,
       entryFrom: lastV.from,
       entryTo: lastV.to,
