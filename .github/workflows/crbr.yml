@@ -1,0 +1,89 @@
+# Beneficjenci rzeczywiści z oficjalnego API CRBR (tylko do podglądu właściciela portalu).
+# Repo i logi są publiczne: przebieg wypisuje wyłącznie liczby.
+# Codziennie uzupełnia porcję spółek; „pelne” = cała baza, przebieg zleca następny, aż nic nie zostanie.
+name: Beneficjenci z CRBR
+
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Ile spółek sprawdzić'
+        default: '1500'
+      pelne:
+        description: 'Cała baza (kolejne przebiegi zlecają się same)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: etl-crbr
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  crbr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    outputs:
+      dalej: ${{ steps.crbr.outputs.dalej }}
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      DB_POOL: '2'
+      DB_SIZE_LIMIT_MB: '5500'
+      CRBR_RPS: '3'
+      CRBR_MAX_MINUTES: '95'
+    steps:
+      - name: Dostęp do bazy
+        working-directory: .
+        run: |
+          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=krs-scaner-etl" | jq -r .value)
+          RESP=$(curl -sSf -X POST -H "Authorization: Bearer $OIDC" \
+            https://ixrapiqmhugbofurfvzg.supabase.co/functions/v1/etl-credentials)
+          PW=$(jq -r .password <<<"$RESP"); echo "::add-mask::$PW"; DBUSER=$(jq -r .user <<<"$RESP")
+          PEPPER=$(jq -r '.pepper // empty' <<<"$RESP")
+          if [ -n "$PEPPER" ]; then echo "::add-mask::$PEPPER"; echo "PERSON_ID_PEPPER=$PEPPER" >> "$GITHUB_ENV"; fi
+          for HOST in aws-0-eu-central-1.pooler.supabase.com aws-1-eu-central-1.pooler.supabase.com; do
+            URL="postgresql://$DBUSER.ixrapiqmhugbofurfvzg:$PW@$HOST:5432/postgres?sslmode=require"
+            if psql "$URL" -Atc 'select 1' >/dev/null 2>&1; then
+              echo "::add-mask::$URL"; echo "DATABASE_URL=$URL" >> "$GITHUB_ENV"; exit 0
+            fi
+          done
+          echo "::error::Nie udało się połączyć z bazą."; exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - name: Beneficjenci z CRBR
+        id: crbr
+        env:
+          LIMIT: ${{ inputs.pelne && '0' || inputs.limit || '3000' }}
+        run: |
+          set -o pipefail
+          npm run crbr -- --limit "$LIMIT" | tee /tmp/crbr.log
+          # 0 = pełny przebieg; następny tylko wtedy, gdy ten coś sprawdził i nie zatrzymał się na rozmiarze bazy
+          if [ "$LIMIT" = 0 ] && grep -qE '"checked":[1-9][0-9]{2}' /tmp/crbr.log && ! grep -q 'Baza osiągnęła' /tmp/crbr.log; then
+            echo "dalej=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  nastepny:
+    needs: crbr
+    if: needs.crbr.outputs.dalej == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Zlecenie następnego przebiegu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run crbr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pelne=true

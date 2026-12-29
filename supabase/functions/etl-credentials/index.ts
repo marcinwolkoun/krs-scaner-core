@@ -1,7 +1,7 @@
 // Krótkotrwały dostęp do bazy dla codziennego workflow GitHub Actions (bez stałych sekretów).
 // 1. Workflow przesyła token OIDC GitHuba (audience "krs-scaner-etl").
 // 2. Funkcja sprawdza podpis (JWKS GitHuba) i że token wydano dla repozytorium
-//    marcinwolkoun/krs-scaner-core, gałęzi main i jednego z workflow ETL (daily.yml, msig-gastro.yml, dotacje.yml, bzp.yml).
+//    marcinwolkoun/krs-scaner-core, gałęzi main i jednego z workflow ETL (daily.yml, msig-gastro.yml, crbr.yml, dotacje.yml, bzp.yml).
 // 3. Tworzy rolę etl_run_<run_id> (członek etl_worker, te same uprawnienia) z losowym hasłem
 //    ważnym 2 godziny i zwraca je tylko temu wywołaniu. Osobna rola na przebieg, bo pooler
 //    Supabase (Supavisor) zapamiętuje hasło roli i zmiana hasła tej samej roli blokuje logowanie.
@@ -10,7 +10,7 @@
 //    Vault (nazwa person_id_pepper); funkcja tworzy go losowo przy pierwszym użyciu, więc nikt go nie
 //    zna ani nie wpisuje. Role ETL nie mają dostępu do Vault. Utrata sekretu = nowe HMAC nie pasują do starych.
 // 5. Zwraca też klucz funkcji msig-proxy (Vault 'msig_proxy_key', tworzony losowo przy pierwszym użyciu).
-//    Sekrety z punktów 4–5 dostają tylko workflow, które ich używają (daily.yml, msig-gastro.yml).
+//    Sekrety z punktów 4–5 dostają tylko workflow, które ich używają (daily.yml, msig-gastro.yml, crbr.yml).
 // Każde wydanie zapisuje się w etl.run (job "credentials.issue"), bez hasła i bez sekretu.
 // Wyłączenie: alter role etl_worker nologin; (funkcja wtedy odmawia), albo usunięcie tej funkcji.
 import postgres from 'npm:postgres@3.4.5';
@@ -18,7 +18,7 @@ import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
 
 const REPO = 'marcinwolkoun/krs-scaner-core';
 const ref = (f: string) => `${REPO}/.github/workflows/${f}@refs/heads/main`;
-const SECRET_WORKFLOWS = ['daily.yml', 'msig-gastro.yml'].map(ref);
+const SECRET_WORKFLOWS = ['daily.yml', 'msig-gastro.yml', 'crbr.yml'].map(ref);
 const WORKFLOWS = [...SECRET_WORKFLOWS, ref('dotacje.yml'), ref('bzp.yml')];
 const AUDIENCE = 'krs-scaner-etl';
 const VALID_MS = 2 * 60 * 60 * 1000;
