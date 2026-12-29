@@ -15,9 +15,9 @@ jobs:
       - run: |
           cat > p.py <<'PY'
           import re, time, collections, urllib.request, urllib.error
-          U = 'https://bramka-crbr.mf.gov.pl:5058/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/02/01'
-          NS = 'http://www.mf.gov.pl/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/02/01'
-          NS1 = 'http://www.mf.gov.pl/schematy/AP/ApiPrzegladoweCRBR/2022/02/01'
+          U = 'https://bramka-crbr.mf.gov.pl:5058/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/12/01'
+          NS = 'http://www.mf.gov.pl/uslugiBiznesowe/uslugiESB/AP/ApiPrzegladoweCRBR/2022/12/01'
+          NS1 = 'http://www.mf.gov.pl/schematy/AP/ApiPrzegladoweCRBR/2022/12/01'
           D = 'PobierzInformacjeOSpolkachIBeneficjentachDane'
           def call(body, ct):
               t = time.time()
@@ -39,14 +39,10 @@ jobs:
           new = U
           tests = [
             ('GET wsdl', new + '?wsdl', None, S12),
-            ('nowy, bez action', new, req(krs), S12),
-            ('nowy, action', new, req(krs), S12 + act),
-            ('nowy, NIP', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12 + act),
-            ('nowy, D z przestrzenia ns', new, req(krs).replace('<' + D, '<ns:' + D).replace('</' + D, '</ns:' + D), S12 + act),
-            ('nowy, SOAP 1.1', new, req(krs).replace('http://www.w3.org/2003/05/soap-envelope', 'http://schemas.xmlsoap.org/soap/envelope/'), 'text/xml;charset=UTF-8'),
-            ('stary 2019/07/01', BASE + OLD, req(krs).replace('2022/02/01', '2019/07/01'), S12),
-            ('nieistniejaca sciezka', BASE + '/nie-ma', req(krs), S12),
-          ]
+            ('NIP', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12),
+            ('NIP, action', new, req('<ns1:NIP>5260250995</ns1:NIP>'), S12 + act),
+          ] + [(f'KRS {i}', new, req(f'<ns1:KRS>{k}</ns1:KRS>'), S12) for i, k in enumerate(
+              ['0000028860', '0000006865', '0000010078', '0000033391', '0000056901'])]
           for name, url, body, ct in tests:
               U = url
               code, txt, dt = call(body, ct)
