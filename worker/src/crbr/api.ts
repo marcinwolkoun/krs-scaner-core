@@ -31,7 +31,8 @@ export function crbrRequest(krs: string): string {
 
 type Node = Record<string, unknown>;
 const LISTS = new Set(['SpolkaIBeneficjenci', 'BeneficjentRzeczywisty', 'InformacjaOUdzialach', 'Obywatelstwo', 'InformacjaORozbieznosciach']);
-const parser = new XMLParser({ removeNSPrefix: true, ignoreAttributes: true, parseTagValue: false, isArray: (name) => LISTS.has(name) });
+// htmlEntities: serwer zapisuje polskie litery jako encje liczbowe (&#322;)
+const parser = new XMLParser({ htmlEntities: true, removeNSPrefix: true, ignoreAttributes: true, parseTagValue: false, isArray: (name) => LISTS.has(name) });
 const node = (v: unknown): Node => (v && typeof v === 'object' ? (v as Node) : {});
 const list = (v: unknown): Node[] => (Array.isArray(v) ? v.map(node) : []);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : null);
