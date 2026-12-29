@@ -102,7 +102,8 @@ jobs:
           if [ $((SECONDS - START)) -ge 5400 ]; then echo "full=true" >> "$GITHUB_OUTPUT"
           else
             # Krótki przebieg przy pełnej kolejce = API KRS miało przerwę (28.12 wieczorem łańcuch przez to stanął).
-            LEFT=$(psql "$DATABASE_URL" -Atc 'select count(*) from (select 1 from etl.krs_queue where done_at is null limit 1001) q' || echo 0)
+            # Baza na progu miejsca nie bierze nowych spółek, więc wtedy wystarczy harmonogram co 2 h.
+            LEFT=$(psql "$DATABASE_URL" -Atc "select count(*) from (select 1 from etl.krs_queue where done_at is null and pg_database_size(current_database()) < $DB_SIZE_LIMIT_MB * 1048576::bigint limit 1001) q" || echo 0)
             if [ "$LEFT" -gt 1000 ]; then echo "full=true" >> "$GITHUB_OUTPUT"; echo "wait=true" >> "$GITHUB_OUTPUT"; fi
           fi
           exit $CODE
