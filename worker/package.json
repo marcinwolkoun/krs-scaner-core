@@ -28,6 +28,7 @@
     "sankcje": "tsx src/cli/sankcje.ts",
     "grants": "tsx src/cli/grants.ts",
     "bzp": "tsx src/cli/bzp.ts",
+    "crbr": "tsx src/cli/crbr.ts",
     "privacy:files": "tsx src/cli/privacy-files.ts"
   },
   "dependencies": {
