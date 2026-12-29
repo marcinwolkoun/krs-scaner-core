@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       full: ${{ steps.run.outputs.full }}
+      wait: ${{ steps.run.outputs.wait }}
     timeout-minutes: 150 # KRS do 99 min (równolegle osoby z MSiG i VAT), potem odświeżenie strony: 3–5 min przy 240 tys. podmiotów, po pełnym KRS do ok. 15 min
     defaults:
       run:
@@ -98,7 +99,12 @@ jobs:
           START=$SECONDS
           CODE=0; npm run daily -- --skip seo || CODE=$?
           # pełny przebieg = praca nie skończyła się przed czasem, więc jest co ładować dalej (także gdy zawiódł jeden z kroków)
-          if [ $((SECONDS - START)) -ge 5400 ]; then echo "full=true" >> "$GITHUB_OUTPUT"; fi
+          if [ $((SECONDS - START)) -ge 5400 ]; then echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            # Krótki przebieg przy pełnej kolejce = API KRS miało przerwę (28.12 wieczorem łańcuch przez to stanął).
+            LEFT=$(psql "$DATABASE_URL" -Atc 'select count(*) from (select 1 from etl.krs_queue where done_at is null limit 1001) q' || echo 0)
+            if [ "$LEFT" -gt 1000 ]; then echo "full=true" >> "$GITHUB_OUTPUT"; echo "wait=true" >> "$GITHUB_OUTPUT"; fi
+          fi
           exit $CODE
       - name: Odświeżenie migawki dla strony
         # Strona czyta wszystkie dane jednym zapytaniem public.web_snapshot() z gotowego JSON-a;
@@ -111,11 +117,14 @@ jobs:
     needs: daily
     if: always() && needs.daily.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     permissions:
       actions: write
     steps:
       - name: Zlecenie następnego przebiegu
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run daily.yml --repo "$GITHUB_REPOSITORY" --ref main
+          WAIT: ${{ needs.daily.outputs.wait }}
+        run: |
+          if [ "$WAIT" = true ]; then sleep 1500; fi
+          gh workflow run daily.yml --repo "$GITHUB_REPOSITORY" --ref main
