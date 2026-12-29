@@ -3,11 +3,13 @@ import type { Sql } from '../loaders/db.js';
 import { peselHmac } from '../loaders/identity.js';
 import type { CrbrAnswer } from './api.js';
 
-/** Najpierw podmioty jeszcze niesprawdzone, potem sprawdzone dawniej niż `refreshDays` dni temu. Oddziały firm zagranicznych nie podlegają zgłoszeniu. */
+/** Najpierw podmioty jeszcze niesprawdzone (nowe dopiero 30 dni po wpisie, bo zgłoszenie składa się po rejestracji),
+ * potem sprawdzone dawniej niż `refreshDays` dni temu. Oddziały firm zagranicznych nie podlegają zgłoszeniu. */
 export async function crbrTodo(sql: Sql, limit: number, refreshDays = 90): Promise<string[]> {
   const fresh = await sql<{ krs: string }[]>`
     select e.krs from public.entity e
     where e.krs is not null and e.legal_form <> 'foreign_branch'
+      and coalesce(e.registered_at, '2000-01-01') < current_date - 30
       and not exists (select 1 from etl.crbr_company c where c.krs = e.krs)
     order by (e.legal_form = 'other'), e.krs desc limit ${limit}`;
   const old = fresh.length >= limit ? [] : await sql<{ krs: string }[]>`
