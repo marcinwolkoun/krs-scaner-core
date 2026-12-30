@@ -113,6 +113,10 @@ jobs:
         if: always() && steps.guard.outputs.run == 'true'
         # Przy pełnym KRS liczenie statystyk trwa dłużej niż domyślny limit zapytania (2 min).
         run: psql "$DATABASE_URL" -At -c "set statement_timeout = '40min'" -c 'select public.refresh_web_snapshot()'
+      - name: Statystyki dużych miast i branż
+        # Osobno, żeby błąd tutaj nie cofnął migawki; bez świeżych statystyk strona liczy je na żądanie.
+        if: always() && steps.guard.outputs.run == 'true'
+        run: psql "$DATABASE_URL" -At -c "set statement_timeout = '20min'" -c 'select etl.refresh_segments()'
 
   nastepny:
     needs: daily
