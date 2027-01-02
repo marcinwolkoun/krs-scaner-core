@@ -56,9 +56,9 @@ jobs:
       MSIG_NAMES_MAX_MINUTES: '40'
       MSIG_REVEAL_MAX_MINUTES: '50'
       KRS_RANGE_TARGET: '40000'
-      # Pro: 8 GB dysku razem z WAL. Cały KRS to szacunkowo 5,3 GB (pomiar 27.12: 7,5 KB na podmiot); powyżej 90% dysk rośnie za dopłatą.
-      DB_SIZE_LIMIT_MB: '5800'
-      DB_HARD_LIMIT_MB: '6200'
+      # Dysk liczy się razem z WAL i od 2.01.2027 rośnie sam do 12 GB (limit wydatków w Supabase wyłączony, ok. 0,125 USD za GB/mies. ponad 8 GB). Te progi są jedynym ograniczeniem kosztu, więc nie podnosić ich bez zgody właściciela.
+      DB_SIZE_LIMIT_MB: '9500'
+      DB_HARD_LIMIT_MB: '10000'
     steps:
       - name: Dostęp do bazy
         id: guard
