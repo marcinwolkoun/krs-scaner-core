@@ -66,6 +66,9 @@ export interface ParsedStatement {
 
 type Node = Record<string, unknown>;
 
+// Kod systemowy MF → rodzina. SKOK pozostaje w dotychczasowej rodzinie bankowej.
+const sectorForms = new Map<string, 'bank' | 'insurance'>();
+
 const xml = new XMLParser({
   removeNSPrefix: true,
   ignoreAttributes: false,
@@ -81,6 +84,10 @@ const STATEMENT_PREFIX: Record<string, { prefix: string; variant?: 'comparative'
   PrzeplywyPosr: { prefix: 'CF.POSR', cf: 'indirect' },
   PrzeplywyBezp: { prefix: 'CF.BEZP', cf: 'direct' },
 };
+
+// MF, wariant (2), CRWDE 13832/13833, 13831/13828 (zł/tys. zł).
+sectorForms.set('SFSKOK', 'bank');
+sectorForms.set('SFMSKOK', 'bank');
 
 /** Kwoty w XML mają kropkę dziesiętną; tolerujemy też przecinek i spacje. */
 export function toNumber(v: unknown): number | null {
@@ -114,7 +121,7 @@ function findReportRoot(node: unknown, depth = 0): { name: string; node: Node } 
   if (!node || typeof node !== 'object' || depth > 8) return null;
   for (const [k, v] of Object.entries(node as Node)) {
     if (k.startsWith('@') || k === '#text') continue;
-    if (v && typeof v === 'object' && 'Naglowek' in (v as Node) && partKey(v as Node, 'Bilans', 'RZiS')) {
+    if (v && typeof v === 'object' && 'Naglowek' in (v as Node) && (partKey(v as Node, 'Bilans', 'RZiS') || Object.keys(v as Node).some(isSectorPart))) {
       return { name: k, node: v as Node };
     }
   }
@@ -136,6 +143,8 @@ function tryDecodeEnveloped(doc: unknown): unknown {
   }
   return null;
 }
+
+const isSectorPart = (key: string) => /^(Bilans|RZiS|RachunekZyskowIStrat|OgolnyRachunekZyskowIStrat|TechnicznyRachunek)/i.test(key);
 
 function familyOf(rootName: string, schemaCode: string): SchemaFamily {
   const s = `${rootName} ${schemaCode}`;
@@ -188,14 +197,17 @@ export function parseFinancialStatement(xmlText: string): ParsedStatement {
   const kod = head['KodSprawozdania'];
   const schemaCode = (text(kod) ?? root.name).replace(/^SprFin/, '');
   const schemaVersion = (kod && typeof kod === 'object' ? String((kod as Node)['@wersjaSchemy'] ?? '') : '') || null;
-  const amountsUnit: 1 | 1000 = /WTysiacach/i.test(schemaCode) ? 1000 : 1;
-  const schemaFamily = familyOf(root.name, schemaCode);
-  if (['bank', 'insurance', 'investment_fund', 'other'].includes(schemaFamily)) throw new Error('Sprawozdań banków, ubezpieczycieli, funduszy i domów maklerskich jeszcze nie odczytujemy, bo mają inny układ pozycji');
+  const system = text((kod as Node | undefined)?.['@kodSystemowy']) ?? schemaCode;
+  const form = /^(SF[A-Z]+)(Z|T)\s*\(2\)$/.exec(system);
+  const sector = form && sectorForms.get(form[1]!);
+  const amountsUnit: 1 | 1000 = sector ? (form?.[2] === 'T' ? 1000 : 1) : /WTysiacach/i.test(schemaCode) ? 1000 : 1;
+  const schemaFamily = sector || familyOf(root.name, schemaCode);
+  if (!sector && ['bank', 'insurance', 'investment_fund', 'other'].includes(schemaFamily)) throw new Error('Nie obsługujemy tego typu lub wersji sprawozdania finansowego');
   const periodStart = text(head['OkresOd']);
   const periodEnd = text(head['OkresDo']);
   if (!periodStart || !periodEnd) throw new Error('Brak OkresOd/OkresDo w nagłówku');
 
-  const introKey = Object.keys(root.node).find((k) => k.startsWith('WprowadzenieDoSprawozdaniaFinansowego') || k.startsWith('InformacjeOgolne'));
+  const introKey = Object.keys(root.node).find((k) => k.startsWith('WprowadzenieDoSprawozdaniaFinansowego') || k.startsWith('InformacjeOgolne') || (sector && k.startsWith('Wprowadzenie')));
   const intro = introKey ? root.node[introKey] as Node | undefined : undefined;
   const ids = identifiersFrom(intro?.['P_1']);
   if (!ids.krs && !ids.nip) warnings.push('Nie znaleziono KRS ani NIP we wprowadzeniu (P_1)');
@@ -206,6 +218,38 @@ export function parseFinancialStatement(xmlText: string): ParsedStatement {
 
   const details: DetailLine[] = [];
   const amount = (v: unknown) => { const n = toNumber(v); return n === null ? null : round2(n * amountsUnit); };
+  if (sector) {
+    // Odrębne przestrzenie kodów. Nie wolno stosować map BS/PL z załącznika 1.
+    const visit = (value: unknown, path: string, depth: number) => {
+      if (depth > 32) throw new Error('Zbyt głęboka struktura pozycji');
+      for (const [i, node] of asList(value).entries()) {
+        const code = i ? path + '[' + (i + 1) + ']' : path;
+        if ('KwotaA' in node || 'KwotaB' in node) {
+          lines.set(code, { code, current: amount(node['KwotaA']), prior: amount(node['KwotaB']) });
+        }
+        for (const [key, child] of Object.entries(node)) {
+          if (/^(@|#|Kwota|Signature|PozycjaUszczegolawiajaca)/.test(key)) continue;
+          visit(child, code + '.' + key, depth + 1);
+        }
+      }
+    };
+    for (const [key, value] of Object.entries(root.node)) {
+      if (isSectorPart(key)) visit(value, (/^Bilans/i.test(key) ? 'SECTOR.BS.' : 'SECTOR.PL.') + key, 0);
+    }
+    if (!lines.size) throw new Error('Brak rozpoznanych kwot bilansu i rachunku wyników');
+    for (const [prefix, label] of [['SECTOR.BS.', 'bilansu'], ['SECTOR.PL.', 'rachunku wyników']] as const) {
+      if (![...lines.keys()].some(k => k.startsWith(prefix))) warnings.push('Nie rozpoznano ' + label);
+    }
+    warnings.push('Układ sektorowy. Pokazujemy kody XML i kwoty. Wskaźniki dla przedsiębiorstw, w tym marża EBITDA, nie mają tu zastosowania.');
+    return {
+      schemaCode, schemaVersion, schemaFamily, amountsUnit, isConsolidated: false,
+      periodStart, periodEnd, preparedAt: text(head['DataSporzadzenia']),
+      companyName: ids.name, krs: ids.krs, nip: ids.nip, pkd: ids.pkd,
+      plVariant, cfMethod, lines: [...lines.values()], details, warnings,
+      layout: { bs: 'inna', pl: 'inna' }, // wyłącznie dla zgodności typu, brak kodów BS.* i PL.*
+      notes: { goingConcern: null, concernThreat: null, concernText: null, policies: [], texts: [], attachments: [], tax: [] },
+    };
+  }
   const addDetails = (v: unknown, parent: string, depth: number) => {
     for (const d of asList(v)) {
       const sums = d['KwotyPozycji'] as Node | undefined;
