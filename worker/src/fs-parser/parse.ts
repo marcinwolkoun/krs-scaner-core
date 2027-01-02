@@ -66,8 +66,13 @@ export interface ParsedStatement {
 
 type Node = Record<string, unknown>;
 
-// Kod systemowy MF → rodzina. SKOK pozostaje w dotychczasowej rodzinie bankowej.
-const sectorForms = new Map<string, 'bank' | 'insurance'>();
+// Kod systemowy MF, wariant (2) → rodzina. SKOK pozostaje w dotychczasowej rodzinie bankowej.
+const sectorForms = new Map<string, 'bank' | 'insurance'>([
+  ['SFBNK', 'bank'], // CRWDE 13826/13825 (zł/tys. zł)
+  ['SFSKOK', 'bank'], // 13832/13833
+  ['SFMSKOK', 'bank'], // 13831/13828
+  ['SFZUR', 'insurance'], // 13848/13847
+]);
 
 const xml = new XMLParser({
   removeNSPrefix: true,
@@ -78,19 +83,12 @@ const xml = new XMLParser({
   isArray: () => false,
 });
 
-// MF, wariant (2), CRWDE 13826/13825 (zł/tys. zł).
-sectorForms.set('SFBNK', 'bank');
-
 const STATEMENT_PREFIX: Record<string, { prefix: string; variant?: 'comparative' | 'calculation'; cf?: 'indirect' | 'direct' }> = {
   RZiSPor: { prefix: 'PL.POR', variant: 'comparative' },
   RZiSKalk: { prefix: 'PL.KALK', variant: 'calculation' },
   PrzeplywyPosr: { prefix: 'CF.POSR', cf: 'indirect' },
   PrzeplywyBezp: { prefix: 'CF.BEZP', cf: 'direct' },
 };
-
-// MF, wariant (2), CRWDE 13832/13833, 13831/13828 (zł/tys. zł).
-sectorForms.set('SFSKOK', 'bank');
-sectorForms.set('SFMSKOK', 'bank');
 
 /** Kwoty w XML mają kropkę dziesiętną; tolerujemy też przecinek i spacje. */
 export function toNumber(v: unknown): number | null {
@@ -109,9 +107,6 @@ function text(v: unknown): string | null {
   }
   return String(v).trim() || null;
 }
-
-// MF, wariant (2), CRWDE 13848/13847 (zł/tys. zł).
-sectorForms.set('SFZUR', 'insurance');
 
 const partKey = (n: Node, ...names: string[]) => Object.keys(n).find((k) => names.some((p) => k === p || k.startsWith(`${p}Jednostka`)));
 
@@ -208,7 +203,7 @@ export function parseFinancialStatement(xmlText: string): ParsedStatement {
   const sector = form && sectorForms.get(form[1]!);
   const amountsUnit: 1 | 1000 = sector ? (form?.[2] === 'T' ? 1000 : 1) : /WTysiacach/i.test(schemaCode) ? 1000 : 1;
   const schemaFamily = sector || familyOf(root.name, schemaCode);
-  if (!sector && ['bank', 'insurance', 'investment_fund', 'other'].includes(schemaFamily)) throw new Error('Nie obsługujemy tego typu lub wersji sprawozdania finansowego');
+  if (!sector && ['bank', 'insurance', 'investment_fund', 'other'].includes(schemaFamily)) throw new Error('Tej wersji sprawozdania banku, ubezpieczyciela, funduszu albo domu maklerskiego jeszcze nie odczytujemy, bo ma inny układ pozycji');
   const periodStart = text(head['OkresOd']);
   const periodEnd = text(head['OkresDo']);
   if (!periodStart || !periodEnd) throw new Error('Brak OkresOd/OkresDo w nagłówku');
