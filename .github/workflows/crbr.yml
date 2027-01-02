@@ -35,7 +35,7 @@ jobs:
         working-directory: worker
     env:
       DB_POOL: '2'
-      DB_SIZE_LIMIT_MB: '5500'
+      DB_SIZE_LIMIT_MB: '9000'
       CRBR_RPS: '3'
       CRBR_MAX_MINUTES: '95'
     steps:
