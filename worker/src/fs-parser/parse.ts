@@ -110,6 +110,9 @@ function text(v: unknown): string | null {
   return String(v).trim() || null;
 }
 
+// MF, wariant (2), CRWDE 13848/13847 (zł/tys. zł).
+sectorForms.set('SFZUR', 'insurance');
+
 const partKey = (n: Node, ...names: string[]) => Object.keys(n).find((k) => names.some((p) => k === p || k.startsWith(`${p}Jednostka`)));
 
 /** Wzór numeracji z nazwy części (np. BilansJednostkaMala), a bez dopisku z typu sprawozdania. */
