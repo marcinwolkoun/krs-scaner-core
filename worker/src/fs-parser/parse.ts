@@ -88,6 +88,10 @@ const STATEMENT_PREFIX: Record<string, { prefix: string; variant?: 'comparative'
   PrzeplywyBezp: { prefix: 'CF.BEZP', cf: 'direct' },
 };
 
+// MF, wariant (2), CRWDE 13832/13833, 13831/13828 (zł/tys. zł).
+sectorForms.set('SFSKOK', 'bank');
+sectorForms.set('SFMSKOK', 'bank');
+
 /** Kwoty w XML mają kropkę dziesiętną; tolerujemy też przecinek i spacje. */
 export function toNumber(v: unknown): number | null {
   if (v === undefined || v === null || v === '') return null;
